@@ -2,7 +2,7 @@
 title: Development environment
 summary: How the project runs on a developer's machine — docker compose as the single entry point, and what the host needs.
 layer: architecture
-status: implemented
+status: [implemented, specified]
 milestone: foundation
 priority: must
 components: [dev-environment]
@@ -10,7 +10,9 @@ tags: [docker, compose, local-dev]
 related:
   - architecture/decisions/BASE-0003-docker-compose-as-entry-point.md
   - architecture/decisions/PYCHK-0001-prebuilt-python-checks.md
+  - architecture/decisions/ITER-0003-pytest-for-tests.md
   - architecture/docs-tooling.md
+  - architecture/quality-gate.md
   - guides/contributor-setup.md
 ---
 
@@ -30,7 +32,7 @@ Rationale: [BASE-0003](decisions/BASE-0003-docker-compose-as-entry-point.md) (an
 
 ## Dependency cooldown
 
-The project's `pyproject.toml` sets two keys under `[tool.uv]` ([PYCHK-0001](decisions/PYCHK-0001-prebuilt-python-checks.md)):
+The project's `pyproject.toml` sets these keys under `[tool.uv]` ([PYCHK-0001](decisions/PYCHK-0001-prebuilt-python-checks.md)):
 
 ```toml
 [tool.uv]
@@ -65,8 +67,6 @@ Nothing removes it automatically; exemptions are rare enough to track by hand.
 `docs-serve` takes `./site` and the Caddyfile from the repo mounted read-only, so Docker never creates a root-owned `./site`, and an edited Caddyfile is picked up after a restart.
 It sends pages with `Cache-Control: no-cache`, so a normal reload shows a rebuilt site.
 
-A project adds its own services (application, database, tools) to the same file.
-
 Conventions:
 
 - The repo is bind-mounted at `/repo` in tool containers; generated output is written to gitignored directories (`site/`, `.docspecsite-cache/`).
@@ -76,6 +76,32 @@ Conventions:
 - Configuration via `.env` (gitignored) with a committed `.env.example`, once there is configuration.
 - Run-once tools use `docker compose run --rm <service>`; long-running ones `docker compose up`.
 - Machine-specific changes go in a `compose.override.yaml`, which compose loads automatically and git ignores; for example, to build `docspecsite` from a local checkout instead of its git tag, override `services.docs.build.context`.
+
+### The test services
+
+> **Not built yet.**
+
+| Service | Profile | Purpose |
+| -- | -- | -- |
+| `postgres` | `tests` | PostgreSQL 18 for the tests, with a health check that the test services wait for. Reached by the compose services only. |
+| `tests-py311` | `tests` (run-once) | The tests on Python 3.11, the lowest version that the package supports. |
+| `tests-py314` | `tests` (run-once) | The tests on Python 3.14, the newest version that they run on. |
+
+`docker compose run --rm tests-py311` runs the whole suite with `pytest` ([ITER-0003](decisions/ITER-0003-pytest-for-tests.md)), and starts `postgres` when it is not up.
+`docker compose run --rm tests-py311 pytest <path>` runs a part of it.
+Each test service has a test database of its own, so they can run at the same time.
+When the tests are run: [quality-gate.md](quality-gate.md#tests-by-hand).
+
+### Python versions
+
+> **Not built yet.**
+
+The package supports Python 3.11 and later, as `requires-python` in `pyproject.toml` says.
+These checks keep newer language features and newer parts of the standard library out:
+
+- Ruff takes the lowest version from `requires-python`.
+- Pyrefly is set to check for Python 3.11.
+- The tests on Python 3.11 find what the other checks miss.
 
 ## See also
 

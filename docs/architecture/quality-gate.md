@@ -11,6 +11,8 @@ related:
   - architecture/decisions/BASE-0002-quality-gate-no-mistakes-and-prek.md
   - architecture/decisions/BASE-0004-mdformat-for-markdown.md
   - architecture/decisions/PYCHK-0001-prebuilt-python-checks.md
+  - architecture/decisions/ITER-0003-pytest-for-tests.md
+  - architecture/dev-environment.md
   - architecture/ruff-rules.md
   - architecture/docs-tooling.md
   - guides/contributor-setup.md
@@ -42,14 +44,19 @@ The host needs only `prek`: every hook runs in an environment that `prek` create
 Once the project has third-party dependencies, `pyrefly-check` moves to the project's own Pyrefly, as its comment in `.pre-commit-config.yaml` says, and then runs where those dependencies are installed.
 A rebase does not run the hooks, so after one `prek run --from-ref <base> --to-ref HEAD` checks every file the branch changed.
 
-Tests do not run on a commit: work in progress is committed often, and a test run would slow down each of those commits.
-Run them by hand: the tests of what changed when a piece of work is done, and the full suite before a branch is merged.
-
 Commits whose message starts with `wip:` (work in progress) can get lighter handling by the hooks, such as skipping slow checks.
 The template ships no such check.
 A project that adds one makes it a `commit-msg` hook, since only that stage sees the message: it skips a `wip:` commit and runs on every other one.
 It checks the whole project, and CI runs it as a step of its own.
 The comments in `.pre-commit-config.yaml` say why.
+
+## Tests by hand
+
+The tests ([ITER-0003](decisions/ITER-0003-pytest-for-tests.md)) do not run on a commit: work in progress is committed often, and a test run would slow down each of those commits.
+Whoever makes a change, a person or an agent, runs them in the [test services](dev-environment.md#the-test-services):
+
+- **When a piece of work is done:** the tests of what changed, with `docker compose run --rm tests-py314 pytest <path>`.
+- **Before a branch is merged:** the full suite on every tested Python version, with `docker compose run --rm tests-py311` and `docker compose run --rm tests-py314`.
 
 ## Review (before commit)
 

@@ -20,6 +20,13 @@ New ADRs start from [the template](../../meta/templates/adr.md) and use this rep
 
 Each line gives the ADR's `decision` and `status`, then its title ([meta/lifecycle.md](../../meta/lifecycle.md#adrs)).
 
+### ITER — this package
+
+- [ITER-0001](ITER-0001-procrastinate-as-the-job-queue-system.md) — accepted, specified — Procrastinate as the job queue system
+- [ITER-0002](ITER-0002-sqlalchemy-and-alembic.md) — accepted, specified — SQLAlchemy in async mode on Psycopg 3, with Alembic revisions
+- [ITER-0003](ITER-0003-pytest-for-tests.md) — accepted, specified — pytest for tests
+- [ITER-0004](ITER-0004-pydantic-for-inputs-and-saved-states.md) — accepted, specified — Pydantic models for inputs and saved states
+
 ### BASE — from the template
 
 - [BASE-0001](BASE-0001-docs-checked-and-rendered-by-docspecsite.md) — accepted, implemented — Docs are checked and rendered by docspecsite

@@ -18,4 +18,6 @@ What belongs here: [meta/layers.md](../meta/layers.md#guides); template: [meta/t
 
 ## Docs in this folder
 
+- [Apply the migrations with Alembic](apply-the-migrations-with-alembic.md) — Take the package's revisions into the history of a project that uses Alembic.
+- [Apply the migrations without Alembic](apply-the-migrations-without-alembic.md) — Create and update the package's tables with the package's own command.
 - [Set up your machine to contribute](contributor-setup.md) — One-time machine setup: host tools, commit hooks and daily use.

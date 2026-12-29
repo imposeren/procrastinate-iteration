@@ -16,7 +16,14 @@ The parts of the project, used in docs' `components` field and as [mirrored path
 How components work in general, and the components every project has (`docs-system`, `agents`): [meta/vocabulary.md](../meta/vocabulary.md).
 Add a component here in the same change that first uses it.
 
-A project adds its own components in sections, e.g. **Product** (the parts users see and talk about) and **Project infrastructure** (the machinery around the code), one table row per component: its name (lowercase, `-`-separated, `/` for a sub-part such as `payments/card`) and a one-line meaning.
+## The package
+
+| Component | Meaning |
+| -- | -- |
+| `jobs` | A submitted job from its submit to its end, with the loop, the dispatcher, the limits and the recovery. |
+| `usage-guard` | The interface through which the job scheduler asks whether a call to an external service may go out. |
+| `storage` | The tables, the sessions, the migrations and the migration command. |
+| `test-helpers` | The public module for the tests of job definitions. |
 
 ## Project infrastructure
 

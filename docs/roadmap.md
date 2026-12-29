@@ -24,5 +24,8 @@ Milestone ids (the values used in the `milestone` field) never change once used.
 The `later` row in detail:
 
 - Joining a job's submit to a caller's transaction without SQLAlchemy, such as on a plain `psycopg` connection.
+- [Periodic tasks](architecture/jobs/periodic-tasks.md) — work at set times that a project declares in code.
+- [Schedules that people set](architecture/jobs/schedules.md) — stored schedules that start a job when they are due.
+- [Workflows](architecture/jobs/workflows.md) — a job of several stages, with work that runs side by side.
 
 What `later` means, and when an item leaves it, is in [meta/lifecycle.md](meta/lifecycle.md#the-later-milestone).

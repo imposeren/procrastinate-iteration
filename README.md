@@ -10,7 +10,8 @@ Nothing is built yet: the docs describe the target.
 This project is documentation-driven: `docs/` is the spec ([docs/](docs/index.md)).
 It was created from [docs-driven-template](https://github.com/imposeren/docs-driven-template) with Copier; `.copier-answers.yml` records the template version and the answers.
 
-Before its `v1.0.0`, any release of procrastinate-iteration can break things without giving upgrade steps.
+Before its `v1.0.0`, a new minor version of `procrastinate-iteration` can break things.
+Which releases work together, and how to get past such a version, is in [docs/architecture/migrations.md](docs/architecture/migrations.md).
 
 ## Contributing
 
