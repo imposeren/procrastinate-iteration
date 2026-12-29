@@ -1,0 +1,21 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.23.0
+_src_path: https://github.com/imposeren/docs-driven-template.git
+adr_prefix: ITER
+docspecsite_version: v0.14.0
+has_design_review_note: true
+languages:
+- python
+other_languages: ''
+project_description: 'Interruptible, resumable background jobs for Python on PostgreSQL,
+    built on Procrastinate: long jobs run in small steps, save their progress, and
+    continue after a restart, a deploy or a rate limit.'
+project_name: procrastinate-iteration
+python_checks:
+- ruff
+- pyrefly
+- uv-cooldown
+python_language_server: pyrefly
+repo_url: https://github.com/imposeren/procrastinate-iteration
+spec_writer_effort: ''
+spec_writer_model: ''
