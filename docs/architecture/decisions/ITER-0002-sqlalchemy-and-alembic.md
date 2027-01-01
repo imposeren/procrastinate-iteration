@@ -3,7 +3,6 @@ title: "ITER-0002: SQLAlchemy in async mode on Psycopg 3, with Alembic revisions
 summary: The package does its database work through SQLAlchemy in async mode on Psycopg 3, and ships its tables as Alembic revisions.
 layer: architecture
 status: specified
-decision: accepted
 date: 2026-12-29
 components: [storage]
 tags: [adr, database, migrations, sqlalchemy, alembic]

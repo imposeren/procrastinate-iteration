@@ -3,7 +3,6 @@ title: "ITER-0001: Procrastinate as the job queue system"
 summary: The package runs its jobs on Procrastinate, a job queue in the project's own PostgreSQL database.
 layer: architecture
 status: specified
-decision: accepted
 date: 2026-12-29
 components: [jobs, storage]
 tags: [adr, background-jobs, postgresql, python]

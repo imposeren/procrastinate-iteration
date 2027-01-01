@@ -3,7 +3,6 @@ title: "ITER-0004: Pydantic models for inputs and saved states"
 summary: A job definition writes its input and its saved state as Pydantic models, which the package validates, stores as JSON and reads back.
 layer: architecture
 status: specified
-decision: accepted
 date: 2026-12-29
 components: [jobs, storage]
 tags: [adr, python, background-jobs]

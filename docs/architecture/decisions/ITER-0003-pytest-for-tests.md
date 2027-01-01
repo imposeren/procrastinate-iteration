@@ -3,7 +3,6 @@ title: "ITER-0003: pytest for tests"
 summary: The package's code is tested with pytest.
 layer: architecture
 status: specified
-decision: accepted
 date: 2026-12-29
 components: [dev-environment, test-helpers]
 tags: [adr, testing, python]
