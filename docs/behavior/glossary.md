@@ -13,7 +13,7 @@ related:
 # Glossary — product terms
 
 Plain-language meanings of product words.
-Developer terms are in [architecture/glossary.md](../architecture/glossary.md); documentation terms in [meta/glossary.md](../meta/glossary.md).
+Developer terms are in [architecture/glossary.md](../architecture/glossary.md), and documentation terms are in [meta/glossary.md](../meta/glossary.md).
 
 - **External service**: anything outside the project that a job calls ([how jobs run](jobs.md#what-it-does)).
 - **Job**: long work that a project hands over to be done in the background, in small steps ([how jobs run](jobs.md)).

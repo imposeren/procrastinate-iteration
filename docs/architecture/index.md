@@ -33,11 +33,12 @@ The other docs of this layer cover how the package is set up and migrated, and t
   An incompatible change of an operation, of what a job definition supplies, of the usage guard's interface or of the settings object is an incompatible change of the package ([versioning](versioning.md#what-each-part-means)).
   So is a revision that removes or narrows something in the schema ([migrations](migrations.md#compatible-schema-changes)).
 - **Documentation first.**
-  Docs are the spec; code follows ([meta/](../meta/index.md)).
-- **Docker everywhere.**
-  Every task — dev, tests, docs, CI steps — runs in containers defined in the repo ([dev-environment.md](dev-environment.md)).
+  Docs are the spec, and code follows them ([meta/](../meta/index.md)).
+- **Docker for the project's services and tools.**
+  The docs tools and the project's own services and tools run in containers defined in the repo ([dev-environment.md](dev-environment.md)).
+  What runs on the host instead, such as the commit hooks, is in [dev-environment.md](dev-environment.md#host-requirements).
 - **Few dependencies in custom tooling.**
-  Reach for an established library before writing code; keep custom scripts small.
+  Reach for an established library before writing code, and keep custom scripts small.
 
 ## Docs in this folder
 
@@ -46,9 +47,9 @@ The other docs of this layer cover how the package is set up and migrated, and t
 - [Setting the package up](setup.md) — What a project passes in, how its processes start and end with the package, and how the two share the database.
 - [Migrations](migrations.md) — How the package's tables reach a project's database and change from release to release.
 - [Docs tooling](docs-tooling.md) — How docs are checked, rendered with per-doc history, and served, by `docspecsite`.
-- [Quality gate](quality-gate.md) — How every change is checked: the review against its spec, commit hooks and CI.
+- [Quality gate](quality-gate.md) — How every change is checked on its way into the project, by people, agents and automatic checks.
 - [Ruff rules](ruff-rules.md) — The Ruff rules every Python file is checked against, and how the project adapts them.
-- [Development environment](dev-environment.md) — docker compose as the single entry point, and what the host needs.
+- [Development environment](dev-environment.md) — Docker Compose as the single entry point, and what the host needs.
 - [Versioning and releases](versioning.md) — Release versions (SemVer tied to the public interface) and where they are defined.
 - [Architecture decision records](decisions/index.md) — Architecture decision records ([ADRs](../meta/glossary.md#adr)).
 - [Components](components.md) — The list of components (front-matter values and path segments).

@@ -1,6 +1,6 @@
 ---
 title: Set up your machine to contribute
-summary: One-time setup for contributing to the project — host tools, commit hooks (prek), and daily use.
+summary: One-time setup for contributing to the project — host tools, commit hooks (`prek`), and daily use.
 layer: guides
 status: implemented
 milestone: foundation
@@ -20,24 +20,41 @@ Why the setup looks like this: [architecture/dev-environment.md](../architecture
 
 ## Before you start
 
-- Docker Engine with Compose v2, and git.
+- Docker Engine with Compose v2, and Git.
 - [Claude Code](https://claude.com/claude-code), for agent-assisted work.
+- [`uv`](https://docs.astral.sh/uv/), only if you install Pyrefly globally ([step 5](#steps)).
 
 ## Steps
 
-1. Install [prek](https://github.com/j178/prek) (a single binary).
-2. In the repo, run `printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" >> .env` once, so containers run as your user ([architecture/dev-environment.md](../architecture/dev-environment.md)); bash and zsh don't export `UID` and `GID` themselves.
-3. Run `prek install`: installs the commit hooks from `.pre-commit-config.yaml`, for each hook type its `default_install_hook_types` lists.
+1. Install [`prek`](https://github.com/j178/prek) (a single binary).
+2. In the repo, run `printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" >> .env` once, so containers run as your user ([why](../architecture/dev-environment.md#services)).
+3. Run `prek install`, which installs the commit hooks from `.pre-commit-config.yaml` for each hook type that its `default_install_hook_types` lists.
 4. Run `docker compose run --rm docs-check`: builds the docs image on first use and checks the docs.
+5. Only if you use Claude Code: put the Pyrefly version that the project pins on your `PATH` ([why](../architecture/decisions/PYRF-0001-pyrefly-language-server.md)).
+   Pyrefly finds the project's `.venv` on its own, which gives it the installed libraries.
+   For a virtual environment elsewhere, set `python-interpreter-path` in the project's Pyrefly config.
+   There are two ways to put Pyrefly on the `PATH`:
+   - From the project's own virtual environment, with [`direnv`](https://direnv.net): write the lines `source_up` and `PATH_add .venv/bin` to `.envrc` in the repo (gitignored), and run `direnv allow`.
+     It applies when Claude Code starts in the project directory.
+   - Globally, also for sessions started elsewhere: `uv tool install pyrefly==<pinned version>`.
 
 ## Daily use
 
-- Commit as usual; the hooks run automatically.
+- Commit as usual, and the hooks run automatically.
 - Before committing, get the change reviewed against its docs ([architecture/quality-gate.md](../architecture/quality-gate.md#review-before-commit)).
-- Push to `origin` as usual; CI runs the checks again.
+- Push to `origin` as usual.
+- Until the project has CI, run the [full checks](#full-checks) when that section says to.
 - To read the docs as a site: `docker compose run --rm docs-build && docker compose up docs-serve`, then open http://127.0.0.1:8071.
   `docker compose run --rm docs build --include-worktree` shows uncommitted edits.
-- After an interactive rebase, run `prek run --from-ref <base> --to-ref HEAD`: rebases don't run the commit hooks.
+- After a rebase, run `prek run --from-ref <base> --to-ref HEAD`, which checks every file that the branch changed ([why](../architecture/quality-gate.md#prek-on-commit)).
+
+## Full checks
+
+Until the project has [CI](../architecture/quality-gate.md#ci-after-push), run these by hand before a branch is merged and before a release:
+
+- Every commit hook on all files, with `prek run --all-files`.
+- The full test suite, once the project has tests, with the commands in [Tests by hand](../architecture/quality-gate.md#tests-by-hand).
+- Each check that the project added as a `commit-msg` hook, since `prek run` leaves those out.
 
 ## Check that it worked
 
@@ -46,4 +63,7 @@ Why the setup looks like this: [architecture/dev-environment.md](../architecture
 ## If something goes wrong
 
 - Hooks fail on files you didn't touch: run `prek run --all-files` on a clean `main` to see whether the problem is already there.
-- A commit made with `--no-verify` skips the hooks; CI still runs them after the push.
+- A commit made with `--no-verify` skips the hooks, and until the project has CI, nothing checks it before the [full checks](#full-checks).
+  Run `prek run --all-files` by hand.
+- A docs command stops with "Permission denied" for a file in `site/` or `.docspecsite-cache/`, or one of those folders belongs to another user: the container ran under another user ID than yours.
+  Add the two lines to `.env` as in [Steps](#steps), give those folders back with `sudo chown -R "$(id -u):$(id -g)" <folder>`, and run the command again.

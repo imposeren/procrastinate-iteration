@@ -21,11 +21,11 @@ The terms of the behavior docs are in [behavior/glossary.md](../behavior/glossar
 - **Caddy**: a web server and reverse proxy that serves the built docs site locally as `docs-serve` ([dev-environment.md](dev-environment.md)).
 - **Call recorder**: where a job iteration notes its calls to external services, so that they can be settled also when it fails ([the call recorder](jobs/loop.md#the-call-recorder)).
 - **Change marker**: a value that an external service gives with a resource and that differs after every change to it, which a submitted job compares to notice edits made outside the job scheduler ([edits made outside the job scheduler](jobs/locks.md#edits-made-outside-the-job-scheduler)).
-- **CI**: Continuous Integration, the automatic checks and builds on every push or pull request ([quality-gate.md](quality-gate.md#ci-after-push)).
+- **CI**: Continuous Integration, the automatic checks and builds on every push or pull request, which a project usually adds later ([quality-gate.md](quality-gate.md#ci-after-push)).
 - **Circuit breaker**: a pattern that pauses calls to a service that keeps failing until the service works again, which a usage guard may follow.
 - **Decayed usage**: a tenant's sum of the costs that the usage guard charged for its submitted jobs, which halves with every half-life ([the order of turns](jobs/fairness.md#the-order-of-turns)).
 - **Dispatch**: the step that gives a pending submitted job's entry a permit and the locks it waits for, and defers its Procrastinate job, done by the **dispatcher** ([the dispatcher](jobs/fairness.md#the-dispatcher)).
-- **Docker Compose**: the tool that defines and runs multi-container setups from `compose.yaml`, and this repo's single entry point for running anything ([dev-environment.md](dev-environment.md)).
+- **Docker Compose**: the tool that defines and runs multi-container setups from `compose.yaml`, and this repo's single entry point for running its services and tools ([dev-environment.md](dev-environment.md)).
 - **`docspecsite`**: the docs tool that checks, lists and renders docs with per-doc history, kept in its own repo and pinned to a version here ([docs-tooling.md](docs-tooling.md)).
 - **External service**: what the calls of a job iteration, a single action or a tick go to, such as the HTTP API of another company ([the boundary of the job scheduler](jobs/index.md#the-boundary-of-the-job-scheduler)).
 - **Heartbeat**: a time that a holder renews to show that it still works, written by Procrastinate's workers and by a tick for its periodic task's lease ([the lease](jobs/periodic-tasks.md#the-lease)).
@@ -46,7 +46,7 @@ The terms of the behavior docs are in [behavior/glossary.md](../behavior/glossar
 - **Pending reason**: a short code in the job record for what a pending submitted job waits for, such as a lock or its tenant's turn ([the pending reason](jobs/fairness.md#the-pending-reason)).
 - **Periodic task**: code that the job scheduler registers as exactly one Procrastinate periodic task, which starts on its own at set times and belongs to no tenant ([periodic tasks](jobs/periodic-tasks.md)).
 - **Permit**: one of the limited spots a tenant's work may hold at a time ([terms](jobs/index.md#terms)).
-- **`prek`**: a fast drop-in replacement for `pre-commit` that runs checks as git commit hooks ([quality-gate.md](quality-gate.md#prek-on-commit)).
+- **`prek`**: a fast drop-in replacement for `pre-commit` that runs checks as Git commit hooks ([quality-gate.md](quality-gate.md#prek-on-commit)).
 - **Priority**: Procrastinate's whole number on a Procrastinate job, of which the larger runs first ([queues and priorities](jobs/queues-and-priorities.md#queues-and-priority-values)).
 - **Procrastinate**: Python job queue that keeps its jobs in PostgreSQL, with async tasks, priorities, queues, locks, retries and periodic tasks, on which the job scheduler runs ([ITER-0001](decisions/ITER-0001-procrastinate-as-the-job-queue-system.md)).
 - **Procrastinate job**: one entry in Procrastinate's queue, which Procrastinate's own docs call a job (a submitted job is carried out by one or more of them) ([terms](jobs/index.md#terms)).

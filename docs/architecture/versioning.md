@@ -11,7 +11,7 @@ related:
 
 # Versioning and releases
 
-A **release** is a git tag `vMAJOR.MINOR.PATCH` on `main` ([SemVer](https://semver.org/), semantic versioning).
+A **release** is a Git tag `vMAJOR.MINOR.PATCH` on `main` ([SemVer](https://semver.org/), semantic versioning).
 Why this scheme: [BASE-0005](decisions/BASE-0005-semver-from-git-tags.md) ([architecture decision record](../meta/glossary.md#adr)).
 
 ## What each part means
@@ -21,7 +21,7 @@ The project's own architecture docs say what its public interface is and how an 
 
 The part a release bumps:
 
-- **MAJOR**: the public interface changes incompatibly (something is removed or renamed, an input becomes required, an output changes shape).
+- **MAJOR**: the public interface changes incompatibly (something is removed or renamed, an input becomes required, or an output changes shape).
 - **MINOR**: new features, including backward-compatible additions to the interface.
 - **PATCH**: fixes and internal changes with no new features and an unchanged interface.
 
@@ -29,7 +29,8 @@ Before `v1.0.0`, the interface is not considered stable: incompatible changes bu
 
 ## Where the version lives
 
-- The **git tag** is the only source of truth for the version.
+- The **Git tag** is the only source of truth for the version.
   The headings of the upgrade guide and `CHANGELOG.md` name releases, but the build does not read the version from them.
 - The build derives the version from the tag, so what it builds reports the same version.
-- Builds from untagged commits get a development version derived from the last tag and the commit id.
+- Builds from untagged commits get a development version.
+  It is derived from the commit ID and, once a release tag exists, from the last tag.

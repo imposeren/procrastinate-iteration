@@ -18,7 +18,7 @@ required-version = ">=0.13.7"
 exclude-newer = "14 days"
 
 [tool.ruff]
-# Rules come from ruff-base.toml; what a project may set here: docs/architecture/ruff-rules.md.
+# Rules come from `ruff-base.toml`. What a project may set here is in `docs/architecture/ruff-rules.md`.
 extend = "ruff-base.toml"
 
 [tool.pyrefly]
