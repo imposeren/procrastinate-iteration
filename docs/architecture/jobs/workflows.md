@@ -219,14 +219,14 @@ A change may be only partly made when a [job iteration that is not idempotent](l
   A job definition that goes on with partial results supplies a handler that says for which failures it does.
 
 - **A job definition's own handler.**
-  A handler that the job definition supplies is the project's code like the rest of the job definition, so it sees the failed input itself.
-  With any of its answers it may write the project's own records, such as a notification, in the transaction of the mark.
+  A handler that the job definition supplies is the [host app](../glossary.md)'s code like the rest of the job definition, so it sees the failed input itself.
+  With any of its answers it may write the host app's own records, such as a notification, in the transaction of the mark.
   When it answers "fail the job", it has met that ending, and the job scheduler does not call the scheduler-ending hook for it.
 
 - **A handler that raises.**
   The job scheduler runs a job definition's own handler inside a savepoint of the transaction of the mark.
   A handler that raises an error has its writes rolled back to that savepoint, and its answer counts as "fail the job".
-  No code of the project has then met the ending, so the job scheduler calls the [scheduler-ending hook](observability.md#the-scheduler-ending-hook) for it after the commit, as for the shipped default, and a person can still be told.
+  No code of the host app has then met the ending, so the job scheduler calls the [scheduler-ending hook](observability.md#the-scheduler-ending-hook) for it after the commit, as for the shipped default, and a person can still be told.
 
 - **In the transaction of the mark.**
   The handler decides from what it gets: it calls no external service and takes no lock.

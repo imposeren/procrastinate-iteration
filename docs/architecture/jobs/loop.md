@@ -2,11 +2,13 @@
 title: The loop of job iterations
 summary: How the job scheduler runs a submitted job as a loop of job iterations, and what it saves and decides between them.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs]
 tags: [background-jobs, iterable-jobs]
+code:
+  - procrastinate_iteration.definitions
 related:
   - behavior/jobs.md
   - architecture/jobs/interfaces.md
@@ -44,20 +46,26 @@ Who runs after a yield is in [fairness.md](fairness.md).
 A workflow stage that is a single action, such as an intersection, has no loop: it is one Procrastinate job that runs to its end.
 How a loop stops for a worker that is told to stop or for a cancel request is in [stopping-and-cancellation.md](stopping-and-cancellation.md).
 What must survive a release, the saved state's version included, is in [releases.md](releases.md).
-The [external service](index.md#the-boundary-of-the-job-scheduler), the [tenant](index.md#the-boundary-of-the-job-scheduler) and the [usage guard](../usage-guard.md#the-interface) below are part of the job scheduler's interface to the project.
+The [external service](index.md#the-boundary-of-the-job-scheduler), the [tenant](index.md#the-boundary-of-the-job-scheduler) and the [usage guard](../usage-guard.md#the-interface) below are part of the job scheduler's interface to the [host app](../glossary.md).
 
 ## Requirements fulfilled
 
-- [Progress](../../behavior/jobs.md#progress): [Checkpoints and the slice](#checkpoints-and-the-slice).
+- [Progress](../../behavior/jobs.md#progress): [Checkpoints and the slice](#checkpoints-and-the-slice) and [The saved state](#the-saved-state).
 - [How it ends](../../behavior/jobs.md#how-it-ends): [Checkpoints and the slice](#checkpoints-and-the-slice).
-- [Other endings](../../behavior/jobs.md#other-endings): [Job iterations that are not idempotent](#job-iterations-that-are-not-idempotent), [Single actions](#single-actions) and [The commit step](#the-commit-step).
 - [Pacing](../../behavior/jobs.md#pacing): [Between two job iterations](#between-two-job-iterations) and [Yields](#yields).
+- [A stop of the worker](../../behavior/jobs.md#a-stop-of-the-worker): [Between two job iterations](#between-two-job-iterations) and [Yields](#yields).
+- [After a crash](../../behavior/jobs.md#after-a-crash): [Checkpoints and the slice](#checkpoints-and-the-slice) and [The saved state](#the-saved-state).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [Other endings](../../behavior/jobs.md#other-endings): [Job iterations that are not idempotent](#job-iterations-that-are-not-idempotent), [Single actions](#single-actions) and [The commit step](#the-commit-step).
 - [Turns](../../behavior/jobs.md#turns): [Between two job iterations](#between-two-job-iterations) and [Voluntary yields](#voluntary-yields).
 - [Cancelling](../../behavior/jobs.md#cancelling): [What the loop asks at a checkpoint](#what-the-loop-asks-at-a-checkpoint), [The commit step](#the-commit-step) and [Yields](#yields).
 - [One change to a resource at a time](../../behavior/jobs.md#one-change-to-a-resource-at-a-time): [Between two job iterations](#between-two-job-iterations).
 - [The limit for other jobs](../../behavior/jobs.md#the-limit-for-other-jobs): [Checkpoints and the slice](#checkpoints-and-the-slice).
-- [A stop of the worker](../../behavior/jobs.md#a-stop-of-the-worker): [Between two job iterations](#between-two-job-iterations) and [Yields](#yields).
-- [After a crash](../../behavior/jobs.md#after-a-crash): [Checkpoints and the slice](#checkpoints-and-the-slice) and [The saved state](#the-saved-state).
 
 ## Building blocks
 
@@ -66,22 +74,24 @@ The [external service](index.md#the-boundary-of-the-job-scheduler), the [tenant]
 - **A job iteration is preferably one call to an external service.**
   A response with status 429 then means that the job iteration did nothing.
   A job iteration makes several calls only when the external service needs them together.
-  Such a job iteration reports which phase it reached and how to continue from it.
+  When a later call of such a job iteration fails, the whole job iteration runs again from the same state, its earlier calls included.
+  A job iteration that reports which phase it reached, and continues from it, comes with the milestone `later`.
 - **A job iteration may run more than once.**
   Procrastinate jobs run at least once ([ITER-0001](../decisions/ITER-0001-procrastinate-as-the-job-queue-system.md#consequences)).
   A job iteration that fails is run again, and after a rescue the job iterations since the last checkpoint run again ([recovery.md](recovery.md)).
   A 5xx or a timeout may also come after the external service applied the write.
   [Idempotent job iterations](#idempotent-job-iterations) below says what this requires of each job iteration.
 - **A job iteration returns a new state.**
-  A job iteration gets the submitted job's state and returns the next state as a new value, without changing the one it got.
-  The loop compares the two to see progress, [checks the unknown fields](releases.md#changing-a-saved-state), and saves the returned one.
+  A job iteration gets the submitted job's state, its tenant, its input and a [call recorder](#the-call-recorder).
+  It returns the next state as a new value, without changing the one it got.
+  The loop [checks the unknown fields](releases.md#changing-a-saved-state), and saves the returned one.
 - **A longest job iteration time.**
   A job iteration, with the timeouts of its calls, fits inside the longest job iteration time, which is a setting.
   The loop runs each job iteration under an asyncio timeout of that length, because Procrastinate has no time limit per Procrastinate job.
   A job iteration that runs over gets an asyncio cancellation in the middle of whatever it awaits, and its code lets the cancellation through.
   The loop then handles the overrun as a [temporary error](retries-and-limits.md#typed-errors) whose outcome is "unknown", and settles the job iteration like any failed one.
   The existing rules therefore apply unchanged: an idempotent job iteration is retried and counts toward the [limit on temporary errors](retries-and-limits.md#limits-on-a-submitted-job), and one that is [not idempotent](#job-iterations-that-are-not-idempotent) ends the submitted job as failed.
-  A hung call thus never keeps a worker slot, or a person's latency-sensitive job, busy with no end.
+  A hung call thus never keeps a worker slot, or a latency-sensitive job, busy with no end.
 - **A longest single run time for Procrastinate jobs without a loop.**
   A [tick of a periodic task](periodic-tasks.md#a-tick) and a workflow's [single action](workflows.md#stages) have no job iterations.
   The **longest single run time**, a setting larger than the longest job iteration time, bounds them instead, because a single action such as an intersection may rightly take longer than one job iteration.
@@ -106,6 +116,7 @@ A job iteration is **idempotent** when running it twice leaves the same result a
   The job scheduler's code chooses how it is expressed and under what names.
   In the first release, registering a job definition with a job iteration that is not idempotent raises an error at the start of the process, and so does registering one of the kind [batch job](queues-and-priorities.md#batch-jobs-and-latency-sensitive-jobs).
   Both come with the milestone `later`.
+  Registering also refuses a job iteration that a subclass overrides without a declaration of its own.
 
 - **The author answers for the declaration.**
   No automated check finds out whether a job iteration really is idempotent.
@@ -124,6 +135,7 @@ A job iteration is **idempotent** when running it twice leaves the same result a
 
 #### Job iterations that are not idempotent
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A job iteration that is not idempotent is allowed, and the loop never runs it again when its write may have happened.
@@ -146,6 +158,7 @@ A job iteration that is not idempotent is allowed, and the loop never runs it ag
 
 #### Single actions
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A workflow's [single action](workflows.md#stages) has no job iterations, but it can run more than once in the same ways: after a failure, after a rescue, or after a cut at the longest single run time or at the end of the graceful timeout.
@@ -169,7 +182,8 @@ What the loop asks at a checkpoint and the slice come with the milestone `later`
   A **checkpoint** comes once N job iterations or T seconds have passed since the last one, whichever comes first, and not after every job iteration.
   N and T are settings.
   At every checkpoint the loop saves the submitted job's state and its [progress summary](observability.md#progress) in the job record, in one write, whether it yields or not.
-  The same write adds to the [running time](retries-and-limits.md#the-running-time-limit) and, when a job iteration or a single action has finished since the last such write, sets the time of the [last progress](retries-and-limits.md#the-limit-on-waiting).
+  The same write adds to the [running time](retries-and-limits.md#the-running-time-limit).
+  Once the [limit on waiting](retries-and-limits.md#the-limit-on-waiting) is built, which has the milestone `later`, it also sets the time of the last progress when a job iteration or a single action has finished since the last such write.
   The loop applies the running time limit at each checkpoint, and when a Procrastinate job begins.
   A submitted job that never yields therefore loses at most the job iterations since its last checkpoint when its worker is killed.
   The loop also makes a checkpoint out of turn after the job iteration that ends a read or a submitted job's writes to a resource, and that checkpoint releases the lock ([locks.md](locks.md#release)).
@@ -177,6 +191,7 @@ What the loop asks at a checkpoint and the slice come with the milestone `later`
 
 #### What the loop asks at a checkpoint
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The loop asks the job scheduler these questions:
@@ -194,6 +209,7 @@ It does not query Procrastinate's tables and does not ask the usage guard.
 
 #### The slice
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A submitted job's **slice** ends when it has run S job iterations or used D seconds in this Procrastinate job, whichever comes first.
@@ -204,7 +220,7 @@ A submitted job that holds a write lock does not yield for its slice ([locks.md]
 ### The commit step
 
 A job iteration or a single action may return a **commit step** with its new state: code of the job definition that the job scheduler runs inside the transaction of a checkpoint or of an ending.
-It lets a job definition read and write the project's own records in the same transaction as the saved state or the terminal status.
+It lets a job definition read and write the host app's own records in the same transaction as the saved state or the terminal status.
 "Commit step" is a term of this design, and does not prescribe a name or a form in the code.
 In the first release, a commit step answers only "go on".
 These come with the milestone `later`: the answer "start over", the locks that a step names, the rule that a cancel request comes first, and the mark for work already done.
@@ -217,13 +233,18 @@ These come with the milestone `later`: the answer "start over", the locks that a
   What code that gets a session may do with it is in [Sessions and transactions](../setup.md#sessions-and-transactions).
 
 - **What it may do.**
-  It reads and writes the project's own records on the session it gets, and may lock their rows.
+  It reads and writes the host app's own records on the session it gets, and may lock their rows.
   It may name [locks](locks.md#taking-locks) to take in the transaction, only on resources that the step itself made, so they are always free.
   It calls no external service, only reads and writes rows, and computes nothing that the job iteration could have computed before it.
+  It can run more than once in one process, such as after [an error of the publishing hook](observability.md#progress) in an ending.
+  So it changes nothing outside its transaction, such as a value in memory.
+
+- **How long it may take.**
+  A commit step has a timeout of its own, as long as the [longest job iteration time](#a-job-iteration), and running over it is handled as an overrun of the job iteration.
 
 - **Its answers.**
 
-  - **"Go on"**: the job scheduler saves the state, or sets the terminal status, together with what the step wrote.
+  - **"Go on"**: the job scheduler saves the state together with what the step wrote, and after the last job iteration or single action it also sets the terminal status.
   - **"Start over"**: the submitted job [starts over](workflows.md#starting-over) in the same transaction, and the state is not saved.
     A submitted job that has reached the [limit on start-overs](retries-and-limits.md#the-limits-on-rate-limited-waiting-time-and-on-start-overs) ends as failed instead.
     A step that gives this answer writes nothing.
@@ -236,10 +257,16 @@ These come with the milestone `later`: the answer "start over", the locks that a
   Such a step also runs under a cancel request and never answers "start over", and the submitted job stops right after the step's transaction.
   When it belongs to the submitted job's last job iteration or single action, the submitted job ends as `succeeded`, since all its work is done.
   So each job definition that changes something in an external service ends with a commit step marked this way, and a job whose last change was made shows as done also under a cancel ([Cancelling](../../behavior/jobs.md#cancelling)).
-  The reason for the exception is that a cancel undoes nothing in the external service, so without the record the project would not know of what is there, and a later submitted job would create it a second time.
+  The reason for the exception is that a cancel undoes nothing in the external service, so without the record the host app would not know of what is there, and a later submitted job would create it a second time.
   A cancel that comes later waits for the transaction, and finds what it committed.
 
-- **An error in the step** rolls the transaction back, and is handled like the same error raised by the job iteration or single action that returned the step.
+- **An error before the commit.**
+  A job iteration or single action that returned a commit step is finished only once the step's transaction has committed.
+  Any error that comes before rolls the transaction back, and is handled like the same error raised by the job iteration or single action, except an error of the publishing hook or of the count of done work, which is handled as [observability.md](observability.md#progress) says.
+  A retry runs that job iteration or single action again, so the step's writes are not lost.
+
+- **A commit whose result is not known,** such as after a broken connection: the loop reads the job record again to see whether the transaction was committed, so the step is not run a second time after its writes were saved.
+  When it cannot read the job record, it writes nothing more, and the [recovery task](recovery.md#the-recovery-task) goes on from what was saved.
 
 - **A stale worker** commits nothing, the step's own writes included, since the transaction carries the worker's [fencing token](locks.md#holder-and-fencing-token).
 
@@ -252,7 +279,11 @@ These come with the milestone `later`: the answer "start over", the locks that a
   Its schema version is covered in [releases.md](releases.md#the-saved-states-version).
 - **Dumped and loaded at every checkpoint.**
   At every checkpoint the loop writes the state to its stored form and reads it back, and it goes on with the value it read.
-  This also happens in tests, so a value that does not survive the stored form fails in a test and not after a continuation.
+  A state that cannot be stored, at a checkpoint or at a yield, is handled as [One retry mechanism](retries-and-limits.md#one-retry-mechanism) says.
+  The state is also written and read back in tests, so a value that does not survive the stored form fails in a test and not after a continuation.
+- **Saved at the end too.**
+  The last job iteration returns the submitted job's final state.
+  The ending saves it, with the [progress summary](observability.md#progress), in the transaction that sets the terminal status.
 - **Made at the submit.**
   The first state comes from the input ([submit.md](submit.md#the-input-and-the-first-state)).
 - **Settings frozen at the submit.**
@@ -281,24 +312,33 @@ In the first release, the loop takes no lock here, adds up no charged cost and r
 All of these come with the milestone `later`.
 
 - **After every job iteration** the loop reads the worker's [stop flag](stopping-and-cancellation.md#a-worker-that-is-told-to-stop), which is a value in the worker's memory.
-- **Before every job iteration that calls an external service** the loop calls the usage guard's `reserve` operation with the job iteration's usage items, which the job definition gives from the submitted job's state ([usage-guard.md](../usage-guard.md#the-calls)).
+- **Before every job iteration that calls an external service** the loop calls the usage guard's `reserve` operation with the job iteration's usage items, which the job definition gives from the submitted job's state and input ([usage-guard.md](../usage-guard.md#the-calls)).
   On "go" the job iteration runs.
   On "not now" the loop yields, and the rest of the submitted job waits until the retry time of the answer.
 - **After every job iteration that calls an external service** the loop calls `settle` with the reservation and the actual items, which the [call recorder](#the-call-recorder) holds.
   It settles a failed job iteration too, before it handles the error.
   It adds the charged cost that `settle` returns to the tenant's [decayed usage](fairness.md#the-order-of-turns).
-- **`reserve` and `settle` run outside any transaction of the package.**
-  The loop calls `reserve` before the job iteration, and `settle` after it and before the transaction of its checkpoint.
+- **The usage guard's operations `reserve`, `settle` and `report` run outside any transaction of the package.**
+  The loop calls `reserve` before the job iteration, and `settle` or `report` after it and before the transaction of its checkpoint.
   The reason is in [The usage guard's calls](../setup.md#the-usage-guards-calls).
+- **When Procrastinate aborts the Procrastinate job** in the middle of a job iteration, the loop still settles or reports what was noted, for at most 3 seconds, a fixed value, and then lets the cancellation through.
+  A reservation that comes back while the abort is under way is settled with an empty list of actual items, since no call went out, so nothing is charged.
 - **A job iteration that calls no external service** has no usage items, and the loop neither reserves nor settles for it.
+  When a job iteration without usage items has noted calls all the same, the loop hands them to the usage guard's `report` operation, also when the job iteration failed.
 - **Before a job iteration that starts a read or makes the submitted job's first write to a resource** the loop takes the lock that the job iteration needs ([locks.md](locks.md#taking-locks)).
 - **At every checkpoint** the loop reads what needs the database: the submitted job's cancel request and the [signs that other work waits](#what-the-loop-asks-at-a-checkpoint).
 
 ### The call recorder
 
-Each job iteration gets a **call recorder** and notes each of its calls to an external service there: the operation right before the call goes out, and the typed error when it fails.
+Each job iteration gets a **call recorder** and notes each of its calls to an external service there: the operation right before the call goes out, and, when the call fails, how it failed.
+The code that calls the external service turns the service's own error into a [typed error](retries-and-limits.md#typed-errors) before the call recorder sees it, and the call recorder notes that error.
 The loop settles what is noted, so the calls of a job iteration that raises or is cut are known too.
-When such a job iteration has noted nothing, the loop settles the reserved items.
+What the loop settles for a failed or cut call:
+
+- **A typed error:** the call with that error.
+- **Any other exception, or a cancellation other than the loop's own cut:** a call with an unknown result.
+- **A call still open when the loop cuts the job iteration** at the [longest job iteration time](#a-job-iteration): the call with a temporary error whose outcome is "unknown".
+- **No call noted by a job iteration that raised or was cut:** the reservation [without actual items](../usage-guard.md#reservations).
 
 ### Yields
 
@@ -307,6 +347,9 @@ The submitted job is then pending again.
 The Procrastinate job's permit is released in the same transaction, unless the submitted job holds a write lock and its wait is short ([locks.md](locks.md#a-submitted-job-that-holds-a-write-lock)), and its locks stay held.
 The saved state always points behind the last finished job iteration, so the continuation starts with the job iteration after it and skips none.
 A yield that has to wait sets the time before which the entry is not dispatched, and defers the tenant's [wake-up](fairness.md#the-dispatcher) for that time in the same transaction, unless an earlier one is pending.
+
+The worker then writes the end of the Procrastinate job in Procrastinate, as after every Procrastinate job.
+It tries a failed write up to 3 more times, after waits of 0.5, 1 and 2 seconds, since the recovery task does not look for an unfinished Procrastinate job of a live worker.
 
 A **forced yield** is one the submitted job cannot avoid, and the loop makes it in these cases:
 
@@ -329,9 +372,10 @@ It comes with the milestone `later`.
 
 #### Voluntary yields
 
+> **Not built yet.**
 > **Milestone:** `later`
 
-A **voluntary yield** makes room for other tenants' work or for work a person waits for, and the loop makes it only in these cases:
+A **voluntary yield** makes room for other tenants' work or for latency-sensitive work, and the loop makes it only in these cases:
 
 - The submitted job is a batch job and has used its slice while another tenant's batch work waits.
 - A latency-sensitive job waits for a worker slot, and the submitted job is a batch job, which hands its worker slot over and keeps its read locks.
@@ -346,8 +390,13 @@ The names and defaults of the settings that the first release reads are in [setu
 - **The longest job iteration time**: the timeout of each job iteration, read by the loop ([A job iteration](#a-job-iteration)).
 - **The longest single run time**: larger than the longest job iteration time, the timeout of a tick and of a single action ([A job iteration](#a-job-iteration)).
 - **The checkpoint interval**, N job iterations or T seconds: read by the loop after each job iteration ([Checkpoints and the slice](#checkpoints-and-the-slice)).
+
+### Further settings
+
+> **Not built yet.**
+> **Milestone:** `later`
+
 - **The slice**, S job iterations or D seconds: read at each checkpoint ([The slice](#the-slice)).
-  It comes with the milestone `later`.
 
 ## Decisions
 

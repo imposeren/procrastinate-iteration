@@ -2,7 +2,7 @@
 title: "ITER-0003: pytest for tests"
 summary: The package's code is tested with pytest.
 layer: architecture
-status: specified
+status: implemented
 date: 2026-12-29
 components: [dev-environment, test-helpers]
 tags: [adr, testing, python]
@@ -35,5 +35,5 @@ Option 1, `pytest`, in the `dev` dependency group of [`pyproject.toml`](../../..
 ## Consequences
 
 - One test style for all Python code, run in the dev containers ([the test services](../dev-environment.md#the-test-services)).
-- The package's public [test helpers](../jobs/testing.md) import nothing from `pytest`, so a project with another framework can use them.
+- The package's public [test helpers](../jobs/testing.md) import nothing from `pytest`, so a host app with another framework can use them.
 - What the package's own tests share stays in `tests/conftest.py`, and not in the package.

@@ -1,8 +1,8 @@
 ---
 title: Apply the migrations with Alembic
-summary: Take the package's revisions into the migration history of a project that uses Alembic.
+summary: Take the package's revisions into the migration history of a host app that uses Alembic.
 layer: guides
-status: specified
+status: implemented
 milestone: first-release
 priority: must
 components: [storage]
@@ -14,7 +14,7 @@ related:
 
 # Apply the migrations with Alembic
 
-Use this guide in a project that already changes its database schema with Alembic.
+Use this guide in a [host app](../architecture/glossary.md) that already changes its database schema with Alembic.
 At the end, `alembic upgrade heads` applies your own revisions, Procrastinate's and the package's.
 Why it works this way: [architecture/migrations.md](../architecture/migrations.md).
 

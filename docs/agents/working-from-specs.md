@@ -89,7 +89,7 @@ When no doc or section is left for the scope, because the request names only dra
 5. Write or update the [guides](../guides/index.md) for any new procedure it introduces (setup, migration, release step): whoever builds a thing writes its guide.
    From `v1.0.0` on, a change that needs an action from users who upgrade is added to its release's entry in the upgrade guide ([meta/versioning.md](../meta/versioning.md#upgrading-between-releases)).
 
-6. **Review before a commit:** first run the checks: stage the change, run `prek run` (the commit hooks, on the staged files only) and run the tests.
+6. **Review before a commit:** first run the checks: stage the change, run `prek run` (the commit hooks, on the staged files only), run the type check, which `prek run` leaves out (`prek run --stage manual --all-files pyrefly-check`), and run the tests.
    Then get the change reviewed before proposing a commit ([quality-gate.md](../architecture/quality-gate.md#review-before-commit)):
 
    - The **spec review**: a review in a fresh context checks the change against the docs it implements (for a planned task, the docs the task names): does the code do what they say, are statuses honest, and does nothing contradict an `implemented` doc the changed code relates to (its `Docs:` lines and `code:` entries).

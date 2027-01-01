@@ -2,7 +2,7 @@
 title: Recovery
 summary: How submitted jobs survive a killed worker, and what the job scheduler's recovery task repairs and cleans up.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs, storage]
@@ -32,8 +32,8 @@ The first release builds the rescue, the missed dispatches, the submitted jobs w
 
 ## Context and scope
 
-The recovery task is a [periodic task](periodic-tasks.md) like those that a project declares: it has a name, a schedule and a body, and Procrastinate's periodic tasks defer its ticks inside the worker.
-The rules of [a tick](periodic-tasks.md#a-tick) hold for it: it belongs to no [tenant](index.md#the-boundary-of-the-job-scheduler), takes no permit, has no job record and runs on the `system` queue with `priority` 30 ([queues-and-priorities.md](queues-and-priorities.md)).
+The recovery task is a [periodic task](periodic-tasks.md) like those that a [host app](../glossary.md) declares: it has a name, a schedule and a body, and Procrastinate's periodic tasks defer its ticks inside the worker.
+The rules of [a tick](periodic-tasks.md#a-tick) hold for it: it belongs to no [tenant](index.md#the-boundary-of-the-job-scheduler), takes no permit, has no job record and runs on the system queue with `priority` 30 ([queues-and-priorities.md](queues-and-priorities.md)).
 Each tick is cut at the [longest single run time](loop.md#a-job-iteration), and a failed tick is not run again.
 In the first release, the job scheduler registers the recovery task with Procrastinate itself, and its ticks hold no lease.
 The lease comes with the declared periodic tasks, as [The declaration and the lease](#the-declaration-and-the-lease) says.
@@ -44,12 +44,18 @@ The job scheduler's Procrastinate tasks have no Procrastinate retry strategy, so
 
 ## Requirements fulfilled
 
-- [Job history](../../behavior/jobs.md#job-history): [Repairs for later parts](#repairs-for-later-parts), case "Cleanup".
 - [How it ends](../../behavior/jobs.md#how-it-ends): [The recovery task](#the-recovery-task), cases "Submitted jobs without a Procrastinate job" and "Limits", and [Stalled Procrastinate jobs](#stalled-procrastinate-jobs).
-- [Other endings](../../behavior/jobs.md#other-endings): [Stalled Procrastinate jobs](#stalled-procrastinate-jobs), [The recovery task](#the-recovery-task), case "Submitted jobs without a Procrastinate job", and [Repairs for later parts](#repairs-for-later-parts), case "Lost fan-out children".
 - [Waiting too long](../../behavior/jobs.md#waiting-too-long): [The recovery task](#the-recovery-task), case "Limits".
-- [The limit for other jobs](../../behavior/jobs.md#the-limit-for-other-jobs): [The recovery task](#the-recovery-task), case "Limits".
 - [After a crash](../../behavior/jobs.md#after-a-crash): [Stalled Procrastinate jobs](#stalled-procrastinate-jobs) and [The recovery task](#the-recovery-task).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [Job history](../../behavior/jobs.md#job-history): [Repairs for later parts](#repairs-for-later-parts), case "Cleanup".
+- [Other endings](../../behavior/jobs.md#other-endings): [Stalled Procrastinate jobs](#stalled-procrastinate-jobs), [The recovery task](#the-recovery-task), case "Submitted jobs without a Procrastinate job", and [Repairs for later parts](#repairs-for-later-parts), case "Lost fan-out children".
+- [The limit for other jobs](../../behavior/jobs.md#the-limit-for-other-jobs): [The recovery task](#the-recovery-task), case "Limits".
 
 ## Building blocks
 
@@ -72,6 +78,12 @@ Two recovery ticks may work at the same time, and these rules hold for every rep
 - **A repair that fails holds up no other.**
   An error in the repair of one submitted job is logged with its ID and rolls back that repair only.
   The run goes on with the next one, and the next run tries the failed one again.
+  A failed row does not count toward the amount of work of a run.
+- **A repair does not wait for long.**
+  It leaves out a job record that another transaction has locked, such as one of a worker whose connection died in the middle of a write, and the next run looks at it again.
+  A statement that waits for a lock of the database longer than the longest lock wait, a setting, fails, and its repair with it.
+  The rescue, the missed dispatches, the other repairs together, and the dispatch of what they put back each end after a quarter of the [longest single run time](loop.md#a-job-iteration).
+  So a usage guard that answers slowly in the missed dispatches does not keep the other repairs from their work.
 - **Rescues and missed dispatches first.**
   Every run does the rescue first and the missed dispatches second, so a backlog of the other repairs never delays them.
 
@@ -91,9 +103,11 @@ Each time the recovery task runs, it does these things:
   Such a submitted job has the status `pending` or `running` in its job record, but neither an entry on the waiting list nor a Procrastinate job with Procrastinate's status `todo` or `doing`.
   The recovery task puts it back on its tenant's waiting list.
   The transaction that writes the entry sets the status `pending`.
+  When its last Procrastinate job broke off with an error, the recovery task applies the [limit on Procrastinate jobs without progress](retries-and-limits.md#limits-on-a-submitted-job), and the [last error](observability.md#the-end-cause) is then "unexpected".
+  So a submitted job whose runs break off each time, for a reason that the loop cannot turn into a yield, does not go on forever.
   For a submitted job with fan-out children, the children's entries and Procrastinate jobs count as the submitted job's own.
   Lost children are repaired as [workflows.md](workflows.md) says.
-  An unexpected error leaves no such submitted job, because the loop turns it into a yield or a terminal status ([retries-and-limits.md](retries-and-limits.md#one-retry-mechanism)).
+  An unexpected error leaves such a submitted job only when the loop cannot read or write the job record, since it otherwise turns the error into a yield or a terminal status ([retries-and-limits.md](retries-and-limits.md#one-retry-mechanism)).
   A Procrastinate job that was aborted at the end of the graceful timeout leaves one.
   These submitted jobs are not put back, and all of these cases come with the milestone `later`:
 
@@ -102,7 +116,7 @@ Each time the recovery task runs, it does these things:
   - One with a cancel request: it ends as described under [a cancel that the recovery task finishes](stopping-and-cancellation.md#a-cancel-that-the-recovery-task-finishes).
 
 - **Permits and locks without a holder.**
-  It releases a permit whose Procrastinate job no longer has Procrastinate's status `todo` or `doing`.
+  It releases a permit whose Procrastinate job no longer has Procrastinate's status `todo` or `doing`, also when the submitted job has an entry on the waiting list.
   It leaves the permit that a pending submitted job keeps while it [holds a write lock](locks.md#a-submitted-job-that-holds-a-write-lock), as long as that submitted job has an entry on the waiting list.
   It releases a lock whose job record has a terminal status or is gone.
   It releases a fan-out child's lock when the child's input is marked done or failed.
@@ -120,12 +134,14 @@ Each time the recovery task runs, it does these things:
     For a submitted job this is the one line that [every end of a submitted job](observability.md#logs) gets, and no second one.
     For a job definition that says "never", nothing is ended: the recovery task logs the error and sets the mark that a long wait was logged, in one write.
   - The [waiting time limit of latency-sensitive jobs](fairness.md#latency-sensitive-work-that-waits-too-long) applies to every pending one, including those that never ran.
+    A submitted job that would be put back and has reached the limit ends instead.
 
 Each tick waits a random delay before it begins its work, so the sweep does not line up with other timed work.
 The recovery task's schedule and the largest random delay are settings.
 
 #### The declaration and the lease
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The job scheduler declares the recovery task with `declare_periodic`, as [periodic-tasks.md](periodic-tasks.md#the-declaration) describes, and its declaration gives these:
@@ -142,6 +158,7 @@ A recovery tick that was taken for dead may still run for a moment beside the ti
 
 #### Repairs for later parts
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 Each run of the recovery task also does these things, after the repairs above:
@@ -161,7 +178,7 @@ Each run of the recovery task also does these things, after the repairs above:
   It logs the warning for a pending submitted job that has held a write lock longer than the longest hold ([locks.md](locks.md#a-submitted-job-that-holds-a-write-lock)).
 
 - **Cleanup.**
-  It deletes finished Procrastinate jobs after their keeping time.
+  It deletes the package's own finished Procrastinate jobs after their keeping time, and leaves those of the host app's own tasks.
   It deletes a job record with a terminal status after a keeping time ([job-record.md](job-record.md#how-long-a-job-record-is-kept)).
   The job definition sets this time for each kind of ending.
   When it sets none, or is retired, the default keeping time for that kind of ending holds.
@@ -175,7 +192,8 @@ Each run of the recovery task also does these things, after the repairs above:
 
 A killed worker leaves its Procrastinate jobs with Procrastinate's status `doing`.
 Procrastinate's workers write a heartbeat, and a Procrastinate job whose worker's heartbeat has stopped is stalled.
-The recovery task follows Procrastinate's [page on stalled jobs](https://github.com/procrastinate-org/procrastinate/blob/3.12.0/docs/howto/production/retry_stalled_jobs.md): it lists them as that page shows (checked 2026-12-08).
+Of the stalled Procrastinate jobs, the recovery task takes only those of the package's own tasks.
+It follows Procrastinate's [page on stalled jobs](https://github.com/procrastinate-org/procrastinate/blob/3.12.0/docs/howto/production/retry_stalled_jobs.md): it lists them as that page shows (checked 2026-12-08).
 It does not run them again with the page's `retry_job`, for these reasons (Procrastinate 3.12.0, run on 2026-12-28):
 
 - `retry_job` cannot run in the transaction that changes the job record.
@@ -191,7 +209,7 @@ For each Procrastinate job it rescues, the recovery task does this in one transa
 - It raises the fencing token of the Procrastinate job's permit and locks ([locks.md](locks.md#holder-and-fencing-token)).
 - For a submitted job that is not failed, it defers a new Procrastinate job and makes it the holder of the permit and the locks.
 
-After the commit, the recovery task marks the stalled Procrastinate job as finished.
+After the commit, the recovery task marks the stalled Procrastinate job as finished, with Procrastinate's status `failed`.
 When this step is lost, the next run finds a stalled Procrastinate job that no permit names, and marks it as finished then.
 A stale worker that later finishes the old Procrastinate job changes nothing, and the fencing token refuses its writes.
 
@@ -228,10 +246,17 @@ The names and defaults of the settings that the first release reads are in [setu
 
 - **The schedule** of the recovery task and **the largest random delay** before a tick begins its work ([The recovery task](#the-recovery-task)).
 - **The batch size** and **the amount of work per run** of each repair ([The recovery task](#the-recovery-task)).
-- **The grace time** before a due scheduler-ending hook is called ([Repairs for later parts](#repairs-for-later-parts)), which comes with the milestone `later`.
-- **The keeping time** of finished Procrastinate jobs, **the default keeping times** of job records with a terminal status, one per kind of ending, for a job definition that sets none, and **the idle time** after which a tenant's rows are deleted ([Repairs for later parts](#repairs-for-later-parts)).
-  They come with the milestone `later`.
+- **The longest lock wait** of a statement ([The recovery task](#the-recovery-task)).
+- **The longest time of a call of the publishing hook** in a write of the recovery task ([progress](observability.md#progress)).
 - **Procrastinate's heartbeat**: Procrastinate's defaults are kept, a heartbeat every 10 seconds and a worker that counts as stalled after 30 seconds without one ([Stalled Procrastinate jobs](#stalled-procrastinate-jobs)).
+
+### Further settings
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- **The grace time** before a due scheduler-ending hook is called ([Repairs for later parts](#repairs-for-later-parts)).
+- **The keeping time** of finished Procrastinate jobs, **the default keeping times** of job records with a terminal status, one per kind of ending, for a job definition that sets none, and **the idle time** after which a tenant's rows are deleted ([Repairs for later parts](#repairs-for-later-parts)).
 
 ## Operational notes
 
@@ -246,7 +271,7 @@ The names and defaults of the settings that the first release reads are in [setu
 - **A killed recovery tick delays the sweep by the stale time.**
   Until the lease of a killed recovery tick is stale, later recovery ticks end at once ([periodic-tasks.md](periodic-tasks.md#operational-notes)).
   In the first release there is no lease, and the next tick works as usual.
-- **A worker for the `system` queue alone keeps the sweep on time.**
+- **A worker for the system queue alone keeps the sweep on time.**
   On a worker that serves other queues too, a recovery tick waits while every worker slot is busy ([queues-and-priorities.md](queues-and-priorities.md#workers-and-queues)).
 - **The heartbeat finds only a dead worker.**
   The heartbeat does not find a live worker that makes no progress, or one whose memory keeps growing.

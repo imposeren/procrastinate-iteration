@@ -36,7 +36,7 @@ A job definition that can be scheduled owns what [a schedulable job definition s
 - The [submit](submit.md), whose checks every scheduled submit goes through.
 - The job scheduler's registry of job definitions, for the [registered name](releases.md#a-retired-or-renamed-job-definition) that a schedule keeps.
 
-**Offers:** [the operations on a schedule](#the-operations-on-a-schedule), for the project's code that lets a person set one.
+**Offers:** [the operations on a schedule](#the-operations-on-a-schedule), for the [host app](../glossary.md)'s code that lets a person set one.
 
 Not covered here:
 
@@ -112,7 +112,7 @@ The next run time is computed from the schedule rule in its time zone, whenever 
 
 ### The operations on a schedule
 
-The project's code writes a schedule only through these operations.
+The host app's code writes a schedule only through these operations.
 Each is one write in the caller's database transaction, so the caller's own checks and the write commit together.
 
 - **Set** makes the schedule of a job definition and a target, for a tenant, from a rule and a time zone.
@@ -176,8 +176,8 @@ It does this for each due schedule, the earliest next run time first:
    When the builder answers that the run is skipped, the tick submits nothing for the schedule and writes nothing else, and the log keeps the reason.
    The schedule stays enabled and runs at its next run time, so nothing has to repair it when the cause of the skip ends.
 3. **The submit.**
-   It makes one submit, which counts as the [project's own](submit.md#the-call) and not as a person's, for the schedule's tenant, with the schedule's job definition, its target and the built input.
-   The submit goes through every check of the job scheduler, and its submitted job is the only work of the project that the due run starts.
+   It makes one submit, which counts as the [host app's own](submit.md#the-call) and not as a person's, for the schedule's tenant, with the schedule's job definition, its target and the built input.
+   The submit goes through every check of the job scheduler, and its submitted job is the only work of the host app that the due run starts.
 
 **The answers of the submit** mean what they mean for every periodic task ([the body](periodic-tasks.md#the-body)).
 After each of them the schedule waits for its next run time, which step 1 already moved:
@@ -229,7 +229,7 @@ Both are values of the package's [settings object](../setup.md#settings-and-limi
 - **A new schedulable kind of work** adds a builder to its job definition, and its own code for limits and disabled reasons.
   The schedule record, the timer and the operations do not change.
 - **A renamed job definition** is found under its earlier names, like its job records ([releases.md](releases.md#a-retired-or-renamed-job-definition)).
-  The release of the project that retires a schedulable job definition deletes its schedules.
+  The release of the host app that retires a schedulable job definition deletes its schedules.
 - **The forms of schedule rule** that the package offers, such as daily or weekly, are the code's to choose.
   A job definition's limits may narrow them.
 
@@ -260,7 +260,7 @@ Both are values of the package's [settings object](../setup.md#settings-and-limi
 - **More processes.**
   The schedule timer is a periodic task, so whichever worker process takes a tick runs it, and one tick works at a time ([the lease](periodic-tasks.md#the-lease)).
   More worker processes therefore share the submitted jobs that a tick submits, and not the tick's own work.
-  The operations on a schedule run in any process of the project.
+  The operations on a schedule run in any process of the host app.
   What keeps them and a tick apart on one schedule, and what keeps a job definition's counts right, is in [concurrency and failure](#concurrency-and-failure), and the one schedule per job definition and target is kept by the store ([the schedule](#the-schedule)).
 - **Load.**
   Each tick reads the schedules that are due, and each due schedule adds one write of its row, one call of a builder and at most one submit.
@@ -278,6 +278,6 @@ The timer runs on Procrastinate's periodic tasks:
 ## See also
 
 - [periodic-tasks.md](periodic-tasks.md) — how a periodic task is declared, and the rules of its ticks.
-- [submit.md](submit.md) — the project's own submit and its answers.
+- [submit.md](submit.md) — the host app's own submit and its answers.
 - [interfaces.md](interfaces.md#what-a-job-definition-supplies) — what every job definition supplies.
-- [How jobs run](../../behavior/jobs.md#schedules) — what a project gets of the schedules that its people set.
+- [How jobs run](../../behavior/jobs.md#schedules) — what a host app gets of the schedules that its people set.

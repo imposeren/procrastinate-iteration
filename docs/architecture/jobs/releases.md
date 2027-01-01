@@ -2,11 +2,13 @@
 title: Jobs across releases
 summary: What of the job scheduler's work must survive a release and a rollback.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs]
 tags: [background-jobs, iterable-jobs]
+code:
+  - procrastinate_iteration.definitions
 related:
   - architecture/jobs/loop.md
   - architecture/jobs/recovery.md
@@ -28,13 +30,13 @@ This doc gives what each release keeps so that such a submitted job still runs: 
 ## Context and scope
 
 How long a release keeps to these rules is the [compatibility span](../migrations.md#the-compatibility-span), which the doc on migrations defines and this doc follows.
-The saved state, the registered names and the input are the project's, so the releases here are the project's own.
+The saved state, the registered names and the input are the [host app](../glossary.md)'s, so the releases here are the host app's own.
 The [saved state](loop.md#the-saved-state) itself, and when the loop writes it, are in [loop.md](loop.md).
 
 ## Requirements fulfilled
 
 - [How it ends](../../behavior/jobs.md#how-it-ends): [The saved state's version](#the-saved-states-version).
-- [Work across a new version of the project](../../behavior/jobs.md#work-across-a-new-version-of-the-project): [The base models](#the-base-models), [The saved state's version](#the-saved-states-version), [A retired or renamed job definition](#a-retired-or-renamed-job-definition) and [A job definition's input across releases](#a-job-definitions-input-across-releases).
+- [Work across a new version of the host app](../../behavior/jobs.md#work-across-a-new-version-of-the-host-app): [The base models](#the-base-models), [The saved state's version](#the-saved-states-version), [A retired or renamed job definition](#a-retired-or-renamed-job-definition) and [A job definition's input across releases](#a-job-definitions-input-across-releases).
 
 ## Building blocks
 
@@ -50,8 +52,10 @@ Registering a job definition raises an error in these cases:
 
 - Its input or its saved state is not built on its base.
 - A model in either of them forbids unknown fields.
+- Either holds a named tuple at any depth, since it refuses a value with one more field.
 - A model in the saved state, at any depth, is not built on the base of a saved state, or is set to drop unknown fields.
   A dataclass or a `TypedDict` in it is refused too, since neither keeps an unknown field.
+- An annotation in either cannot be resolved, so nothing can be said of what it holds.
 
 ### The saved state's version
 
@@ -62,7 +66,7 @@ Each [saved state](loop.md#the-saved-state) carries the schema version that its 
 - **The loop reads only the version that its job definition gives.**
   For any other version, it sets the submitted job's status to `failed` with the end cause `saved-state-version` ([observability.md](observability.md#the-end-cause)).
   In the first release, raising the version therefore ends every unfinished submitted job of the job definition.
-  A project that wants them to finish lets them end before it deploys the change.
+  A host app that wants them to finish lets them end before it deploys the change.
 - **A state of the right version that the typed model refuses** is an [unexpected error](retries-and-limits.md#one-retry-mechanism), and so is a stored input that its model refuses.
 
 #### Changing a saved state
@@ -73,6 +77,8 @@ So the author of a job definition keeps these rules, where a later release is on
 - **Adding a field:** it has a default, since an old state does not hold it.
 - **Removing a field:** one release gives it a default and stops needing it, and a later one removes it.
 - **Renaming a field:** one release reads both names and still writes the old one, and a later one writes the new name.
+  The name that a model writes is always among those that it reads.
+  When it is not, an input loses the value without an error, and a submit refuses the first state.
 - **Adding a value to an enum:** one release only reads the new value, and a later one writes it, since a worker that does not know it refuses the whole state.
 - **Making the next state:** a job iteration copies the state that it got and changes the copy, since a state built anew has lost the unknown fields.
 - **Trusting an added field:** it may be out of date, since an older worker keeps it and goes on without changing it.
@@ -84,13 +90,14 @@ After each job iteration, the unknown fields of the returned state must have the
 A difference, such as a misspelled field or a state built anew, is an [unexpected error](retries-and-limits.md#one-retry-mechanism) of the job iteration that names the field.
 The check covers the state and each model that a field holds directly, at any depth, when both states hold a model of the same class there.
 So such a model is copied too, and models inside a list or a dict are not compared, since they come and go.
-The first state has no state before it to compare with, so a submit raises an error when its first state holds an unknown field.
+The first state has no state before it to compare with, so a submit raises an error when its first state holds an unknown field, at any depth, also in a model inside a list or a dict.
 
 In Pydantic, the means are a field's default, `validation_alias` with `AliasChoices` for reading two names, `serialization_alias` for the name that is written, and `model_copy` for the next state.
 The [check of stored examples](testing.md#stored-examples-of-earlier-releases) tests that the current models still read older data.
 
 #### An upgrade of the saved state
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 When the job definition supplies an upgrade from the older version, the loop upgrades the state and goes on instead of ending the submitted job.
@@ -114,11 +121,16 @@ The job scheduler keeps its own registry of job definitions, so Procrastinate's 
     The [recovery task](recovery.md#the-recovery-task) then releases the permit and puts the submitted job back on the waiting list.
   - The limits that the recovery task applies still hold, since they need no job definition.
 
+- **A stored value that only a newer release knows.**
+  The dispatcher skips an [entry](fairness.md#the-waiting-list) whose kind is neither batch job nor latency-sensitive job, and logs a warning, like one of an unknown name.
+  A read of a job record with an unknown status, pending reason or end cause raises a `ValueError`.
+
 The first release knows neither earlier names nor retired job definitions.
 There, a registered name stays registered, with its code, until no job record that has not ended carries it.
 
 #### Earlier names and retired job definitions
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **A renamed job definition** lists its earlier names, and the job scheduler finds it under each of them.
@@ -127,7 +139,7 @@ There, a registered name stays registered, with its code, until no job record th
   That happens at dispatch, at the start of a Procrastinate job and in the recovery task's repairs, so no submitted job of a retired job definition stays pending.
   The exception is a submitted job with [a cancel that the recovery task finishes](stopping-and-cancellation.md#a-cancel-that-the-recovery-task-finishes).
   A submitted job with fan-out children ends as a whole, and not through its failed-input handler, because the handler is gone with the job definition.
-  After the commit the job scheduler calls the base [scheduler-ending hook](observability.md#the-scheduler-ending-hook), which calls the project's handler.
+  After the commit the job scheduler calls the base [scheduler-ending hook](observability.md#the-scheduler-ending-hook), which calls the host app's handler.
 
 On every deployment, a retired name stays in the registry until no job record that has not ended carries it.
 The startup log of an unknown name shows a name that was taken out too early.

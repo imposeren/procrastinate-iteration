@@ -24,11 +24,11 @@ code: []
 # Periodic tasks
 
 A **periodic task** is work that starts on its own at set times and belongs to no [tenant](index.md#the-boundary-of-the-job-scheduler).
-A project declares one through the [job scheduler](index.md)'s interface, and the job scheduler registers it as a Procrastinate periodic task.
+A [host app](../glossary.md) declares one through the [job scheduler](index.md)'s interface, and the job scheduler registers it as a Procrastinate periodic task.
 A declaration gives a name, a schedule and a short body, and says, with no default, how missed periods are handled and what new work does when the periodic task's earlier work still runs.
 Each run for one time of the schedule is a **tick**, and a tick works only while it holds its periodic task's lease.
 A tick taken for dead may still run for a moment beside the next one: its writes that carry the lease's fencing token then change nothing, but a call to an external service that is already out still counts ([The body](#the-body)).
-Wherever it can, a tick does the project's work by [submits](submit.md), one for each item that is due, and those submitted jobs then follow every rule of the job scheduler.
+Wherever it can, a tick does the host app's work by [submits](submit.md), one for each item that is due, and those submitted jobs then follow every rule of the job scheduler.
 The job scheduler's own [recovery task](recovery.md#the-recovery-task) and [schedule timer](schedules.md#the-schedule-timer) are declared the same way, with no exception.
 An example is a nightly import: a tick of the schedule timer submits one import for each tenant whose schedule is due.
 
@@ -66,8 +66,8 @@ A declaration gives all of these, and none of them can be left out:
 - **An overlap rule**, which decides what a tick's submitted job does when the submitted job of an earlier tick for the same item has not ended ([The overlap rule](#the-overlap-rule)).
 
 The job scheduler registers each declaration as one Procrastinate periodic task, as Procrastinate's [page on periodic tasks](https://github.com/procrastinate-org/procrastinate/blob/3.12.0/docs/howto/advanced/cron.md) describes.
-Only the job scheduler imports Procrastinate, so the declaring code never sees the Procrastinate periodic task.
-The job scheduler imports nothing from a project: the project passes its body and its overlap rule in, as it passes in its job definitions ([the boundary](index.md#the-boundary-of-the-job-scheduler)).
+The job scheduler registers the Procrastinate periodic task itself, so the declaring code never sees it.
+The job scheduler imports nothing from a host app: the host app passes its body and its overlap rule in, as it passes in its job definitions ([the boundary](index.md#the-boundary-of-the-job-scheduler)).
 Every declaration is made before the worker starts, because Procrastinate's workers defer only the Procrastinate periodic tasks they know.
 
 ### The lease
@@ -115,8 +115,8 @@ It carries the **timestamp** of that period, which is the time it was scheduled 
   The submitted jobs of its body have job records like any others.
 - **The usage guard is told.**
   A tick that calls an [external service](index.md#the-boundary-of-the-job-scheduler) reports each call to the [usage guard](../usage-guard.md#the-calls) with `report`, with no tenant, and a failed call with its [typed error](retries-and-limits.md#typed-errors).
-- **The `system` queue, with `priority` 30.**
-  A tick is a system Procrastinate job, like a [wake-up](fairness.md#the-dispatcher), on the `system` queue.
+- **The system queue, with `priority` 30.**
+  A tick is a system Procrastinate job, like a [wake-up](fairness.md#the-dispatcher), on the system queue.
   It waits for a worker slot as [queues-and-priorities.md](queues-and-priorities.md#queues-and-priority-values) says, and no running submitted job yields for it ([batch jobs and latency-sensitive jobs](queues-and-priorities.md#batch-jobs-and-latency-sensitive-jobs)).
 - **One tick of a periodic task at a time.**
   A tick works only while it holds [the lease](#the-lease) of its periodic task.
@@ -160,12 +160,12 @@ It carries the **timestamp** of that period, which is the time it was scheduled 
   The tick's call of the usage guard's `report` operation for that call is still counted: a `report` call carries no fencing token, and the call to the external service really went out.
   Each such call has a timeout that lets the tick stay [short](#a-tick).
 - **One submit for each due item.**
-  For each item that is due, the body makes one [submit of the project's own](submit.md#the-call) for that item's tenant.
+  For each item that is due, the body makes one [submit of the host app's own](submit.md#the-call) for that item's tenant.
   The tick has no tenant, and each submitted job has one.
 - **What the answers mean.**
   An accepted submitted job is pending like any other.
   A "declined" or "would supersede" answer means that the item is already being handled, and the body does nothing more for it ([The overlap rule](#the-overlap-rule)).
-  A refused submit leaves a job record with the status `refused`, as for every submit of the project's own ([submit.md](submit.md#further-answers)).
+  A refused submit leaves a job record with the status `refused`, as for every submit of the host app's own ([submit.md](submit.md#further-answers)).
 
 ### Missed periods
 
@@ -276,7 +276,7 @@ The design doc of the part that declares a periodic task says:
 ## Operational notes
 
 - **A tick waits for a free worker slot.**
-  Procrastinate defers a tick on time, and when the tick runs depends on the workers that serve the `system` queue ([queues-and-priorities.md](queues-and-priorities.md#workers-and-queues)).
+  Procrastinate defers a tick on time, but the time at which the tick runs depends on the workers that serve the system queue ([queues-and-priorities.md](queues-and-priorities.md#workers-and-queues)).
 - **A killed tick holds its periodic task up for the stale time.**
   Until the lease of a killed tick is stale, the later ticks of its periodic task find it fresh and end at once.
   The stale time therefore bounds how long a killed tick keeps its periodic task from working, the recovery task included.
@@ -302,8 +302,8 @@ All were read on 2026-12-10, except where an entry says otherwise.
 
 ## See also
 
-- [submit.md](submit.md) — the project's own submit and its answers.
+- [submit.md](submit.md) — the host app's own submit and its answers.
 - [locks.md](locks.md#a-second-submitted-job-on-the-same-target) — the overlap rule of a job definition, its answers and its presets.
 - [recovery.md](recovery.md) — the recovery task, and the rescue of a stalled tick.
 - [schedules.md](schedules.md) — the schedules that people set, and the schedule timer that submits their due runs.
-- [queues-and-priorities.md](queues-and-priorities.md) — the `system` queue and the `priority` values.
+- [queues-and-priorities.md](queues-and-priorities.md) — the system queue and the `priority` values.

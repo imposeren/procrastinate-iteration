@@ -2,11 +2,12 @@
 title: Versioning and releases
 summary: How the project's releases are versioned — what a version number means and where it is defined.
 layer: architecture
-status: specified
+status: implemented
 components: [deploy]
 tags: [versioning, releases, semver]
 related:
   - architecture/decisions/BASE-0005-semver-from-git-tags.md
+  - architecture/decisions/ITER-0005-hatchling-as-build-backend.md
 ---
 
 # Versioning and releases
@@ -31,6 +32,6 @@ Before `v1.0.0`, the interface is not considered stable: incompatible changes bu
 
 - The **Git tag** is the only source of truth for the version.
   The headings of the upgrade guide and `CHANGELOG.md` name releases, but the build does not read the version from them.
-- The build derives the version from the tag, so what it builds reports the same version.
+- The build ([ITER-0005](decisions/ITER-0005-hatchling-as-build-backend.md)) derives the version from the tag, so what it builds reports the same version.
 - Builds from untagged commits get a development version.
   It is derived from the commit ID and, once a release tag exists, from the last tag.

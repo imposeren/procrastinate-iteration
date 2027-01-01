@@ -2,7 +2,7 @@
 title: Stopping and cancellation
 summary: How submitted jobs are stopped and cancelled, one at a time or all of a tenant's at once.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs]
@@ -37,14 +37,20 @@ A cancel request ends the submitted job as `cancelled`, except in the cases that
 
 The loop, its [checkpoints](loop.md#checkpoints-and-the-slice) and its [yields](loop.md#yields) are in [loop.md](loop.md), and this doc gives what the loop does when it reads the stop flag or a cancel request.
 A worker that is killed without a stop signal, and a Procrastinate job that Procrastinate aborts when the graceful timeout ends, are handled by [recovery.md](recovery.md).
-Why a project cancels all of a tenant's submitted jobs is the project's own: this doc gives the calls it uses.
+Why a [host app](../glossary.md) cancels all of a tenant's submitted jobs is the host app's own: this doc gives the calls it uses.
 
 ## Requirements fulfilled
+
+- [A stop of the worker](../../behavior/jobs.md#a-stop-of-the-worker): [A worker that is told to stop](#a-worker-that-is-told-to-stop).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
 
 - [Other endings](../../behavior/jobs.md#other-endings): [Cancellation](#cancellation), [The status after the last child](#the-status-after-the-last-child) and [A cancel that the recovery task finishes](#a-cancel-that-the-recovery-task-finishes).
 - [Cancelling](../../behavior/jobs.md#cancelling): [Cancellation](#cancellation), [A cancel while a fan-out is open](#a-cancel-while-a-fan-out-is-open), [The status after the last child](#the-status-after-the-last-child), [A cancel that the recovery task finishes](#a-cancel-that-the-recovery-task-finishes) and [Cancelling all of a tenant's submitted jobs](#cancelling-all-of-a-tenants-submitted-jobs).
 - [Replacing the earlier job, or running both](../../behavior/jobs.md#replacing-the-earlier-job-or-running-both): [Cancellation](#cancellation).
-- [A stop of the worker](../../behavior/jobs.md#a-stop-of-the-worker): [A worker that is told to stop](#a-worker-that-is-told-to-stop).
 
 ## Runtime
 
@@ -53,6 +59,7 @@ Why a project cancels all of a tenant's submitted jobs is the project's own: thi
 - **The stop flag.**
   The package's [worker run](../setup.md#a-worker) handles the stop signals SIGTERM and SIGINT itself, and the handler only sets the **stop flag** and asks the Procrastinate worker to stop.
   Setting the flag is the only code of the job scheduler that runs because of a signal.
+  A worker that [ends by itself](../setup.md#a-worker) sets the flag too.
 - **Read between job iterations.**
   The loop reads the stop flag after every job iteration, before it reserves for the next one and, at a checkpoint, before it reads the signs that other work waits.
   When the flag is set, the loop yields: the job iteration that was running has finished, and the next one does not start.
@@ -64,6 +71,7 @@ Why a project cancels all of a tenant's submitted jobs is the project's own: thi
   The worker run sets Procrastinate's `shutdown_graceful_timeout` from a setting.
   Its value is longer than the [longest job iteration time](loop.md#a-job-iteration) and shorter than the time that the worker's process or container gets to stop.
   A job iteration that keeps to the longest job iteration time therefore ends, and its loop yields, before the timeout ends.
+  A [commit step](loop.md#the-commit-step) and the calls of the [publishing hook](observability.md#progress) come on top, so a host app whose steps or hook are slow sets a longer graceful timeout.
 - **A job iteration that overstays.**
   The timeout at the longest job iteration time cuts a job iteration before the graceful timeout ends, as long as the event loop runs.
   A job iteration that blocks the event loop may still run when the graceful timeout ends.
@@ -82,6 +90,7 @@ A worker that is killed without a stop signal is covered in [recovery.md](recove
 
 ### Cancellation
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A person cancels a submitted job through the job scheduler's interface, which sets the cancel request in the job record.
@@ -108,6 +117,7 @@ The job scheduler undoes nothing of what the submitted job did before it stopped
 
 #### A cancel while a fan-out is open
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A submitted job with an open [fan-out](workflows.md#fan-out-and-join) is `running` also while all its children wait, such as for a paused external service.
@@ -126,6 +136,7 @@ A child that begins at the same moment is either seen as running, or finds that 
 
 #### The status after the last child
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 When the fan-out has stopped under a cancel request, the last child or the recovery task ends the submitted job.
@@ -141,6 +152,7 @@ The transaction that sets the status also removes the entries of the fan-out's c
 
 #### A cancel that the recovery task finishes
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A worker that dies cannot stop its submitted job itself, so the [recovery task](recovery.md) does it when it finds what the worker left: a stalled Procrastinate job that a permit still names, a submitted job without a Procrastinate job, or a lost fan-out child.
@@ -158,26 +170,27 @@ These things differ:
 
 #### Cancelling all of a tenant's submitted jobs
 
+> **Not built yet.**
 > **Milestone:** `later`
 
-A project cancels all of a tenant's submitted jobs at once, such as before it deletes or blocks the tenant's work ([Cancelling](../../behavior/jobs.md#cancelling)).
+A host app cancels all of a tenant's submitted jobs at once, such as before it deletes or blocks the tenant's work ([Cancelling](../../behavior/jobs.md#cancelling)).
 `cancel_all` does this, and `all_stopped` tells when none of them still runs ([interfaces.md](interfaces.md)).
 
 - **What it selects.**
   `cancel_all` takes the tenant and, optionally, a [label](submit.md#further-arguments), and selects the tenant's submitted jobs that have not ended and carry that label.
   A label can name, for example, one of the tenant's accounts at an external service, so that disconnecting this account cancels only the work that uses it.
 - **One transaction.**
-  It sets the cancel request of every selected submitted job in one transaction, with the end cause `cancelled-by-project` and the reason code that the caller gives, such as "account deleted".
+  It sets the cancel request of every selected submitted job in one transaction, with the end cause `cancelled-by-host-app` and the reason code that the caller gives, such as "account deleted".
   The job scheduler stores the reason code and never reads it.
-  A project that shows the reason in its job history words it from the reason code.
+  A host app that shows the reason in its job history words it from the reason code.
   Each submitted job then stops as a single call of the `cancel` operation would make it stop ([Cancellation](#cancellation)).
 - **Hooks.**
   For each submitted job that it cancels at once, `cancel_all` calls the scheduler-ending hook after its commit.
   For each other one, the worker or the recovery task, whichever ends it, calls the hook after that commit, when the ending goes to the hook ([observability.md](observability.md#the-scheduler-ending-hook)).
   The hook gets the reason code with the end cause.
-- **The project blocks later submits.**
+- **The host app blocks later submits.**
   `cancel_all` acts on the submitted jobs that exist when it commits, and the job scheduler keeps no flag that closes a tenant to new submits.
-  The project blocks its submits for the tenant before it calls `cancel_all`, because only the project knows why.
+  The host app blocks its submits for the tenant before it calls `cancel_all`, because only the host app knows why.
 - **`all_stopped`.**
   It answers, from the job records alone, whether every selected submitted job has a terminal status and no scheduler-ending hook of theirs is still due.
   The caller asks again until the answer is yes, and how it waits between two asks is its own choice.

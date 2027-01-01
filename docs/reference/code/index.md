@@ -2,7 +2,7 @@
 title: Code reference (generated)
 summary: Reference pages for the project's code, generated from its docstrings.
 layer: reference
-status: specified
+status: implemented
 components: [docs-system]
 tags: [overview, reference, generated]
 related:
@@ -17,5 +17,3 @@ In raw form, use the code itself: a `code:my_project.orders.checkout` link means
 
 - How hand-written docs link to code and back: [meta/linking.md](../../meta/linking.md#code-links).
 - How the pages are generated: [architecture/docs-tooling.md](../../architecture/docs-tooling.md).
-
-No code exists yet, so there are no pages.

@@ -2,7 +2,7 @@
 title: Locks on resources
 summary: How the job scheduler keeps apart submitted jobs that read and write the same resource.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs, storage]
@@ -20,55 +20,63 @@ related:
 
 # Locks on resources
 
-A **resource** is one thing that submitted jobs read and write, such that a read beside a write would get it wrong. It is part of the [job scheduler's interface to the project](index.md#the-boundary-of-the-job-scheduler).
+A **resource** is one thing that submitted jobs read and write, such that a read beside a write would get it wrong.
+It is part of the [job scheduler's interface to the host app](index.md#the-boundary-of-the-job-scheduler).
 A submitted job that reads a resource holds a shared **read lock** on it for as long as that read takes, and a submitted job that writes it holds an exclusive **write lock** from just before its first write until its writes to that resource are done.
 A rule that every submitted job keeps prevents deadlock ([No deadlock](#no-deadlock)), and most submitted jobs keep it simply by doing all their reads before their first write.
 Readers share a resource, a writer has it alone, and a writer that waits goes ahead of readers that come after it.
 A submitted job that holds a write lock keeps writing until it has released the lock, and goes ahead of all other work when it has to stop on the way.
 Each lock on a resource is a readers–writer lock with writer preference.
-Locks and [permits](fairness.md#permits) are rows in the project's database that name their holder, so a leftover can always be found and repaired.
+Locks and [permits](fairness.md#permits) are rows in the [host app](../glossary.md)'s database that name their holder, so a leftover can always be found and repaired.
 
 ## Context and scope
 
 The [job scheduler](index.md) owns the locks on resources ([ITER-0001](../decisions/ITER-0001-procrastinate-as-the-job-queue-system.md#consequences)).
 Each job definition's design doc lists the resources the job definition reads and writes, and names the overlap rule that decides what a second submitted job on the same target does.
+The first release takes no lock on a resource.
+A job definition names its resources there too, each as a read or a write for the whole submitted job, and the job scheduler does not read them.
+Where each read starts and ends, and where the first and the last write come, are named once the locks are built.
 Locks are separate from worker slots.
 A batch job hands its worker slot to latency-sensitive work at a checkpoint and keeps its read locks while it does ([queues-and-priorities.md](queues-and-priorities.md#batch-jobs-and-latency-sensitive-jobs)).
-What a project can rely on while a request waits is in the [job rules](../../behavior/jobs.md#one-change-to-a-resource-at-a-time).
+What a host app can rely on while a request waits is in the [job rules](../../behavior/jobs.md#one-change-to-a-resource-at-a-time).
 
 ## Requirements fulfilled
 
-- [One change to a resource at a time](../../behavior/jobs.md#one-change-to-a-resource-at-a-time): [Resources](#resources), [Read locks](#read-locks), [Write locks](#write-locks) and [Waiting for a lock](#waiting-for-a-lock).
 - [Starting the same work again](../../behavior/jobs.md#starting-the-same-work-again): [A second submitted job on the same target](#a-second-submitted-job-on-the-same-target).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [One change to a resource at a time](../../behavior/jobs.md#one-change-to-a-resource-at-a-time): [Resources](#resources), [Read locks](#read-locks), [Write locks](#write-locks) and [Waiting for a lock](#waiting-for-a-lock).
 - [Asking before replacing](../../behavior/jobs.md#asking-before-replacing): [A second submitted job on the same target](#a-second-submitted-job-on-the-same-target).
 
 ## Building blocks
 
 ### Resources
 
+> **Not built yet.**
 > **Milestone:** `later`
-
-The first release takes no lock on a resource.
-A job definition names its resources there too, and the job scheduler does not read them.
 
 - **Named from the submitted job's input.**
   The job definition names the resources a submitted job reads and writes, from the submitted job's input.
-  Which things are resources is the project's to decide.
+  Which things are resources is the host app's to decide.
 - **A key names the thing alone.**
-  A resource's key is the kind of the project's thing and its ID, such as a document in an external service with the ID that the project gives that document.
+  A resource's key is the kind of the host app's thing and its ID, such as a document in an external service with the ID that the host app gives that document.
   The key holds nothing of the job definition or the submitted job, so every job definition that names the thing gives the same key.
   An import, an export and a clean-up that write one document therefore lock one resource and exclude each other.
-- **The ID is the project's own.**
-  The project gives each thing in an external service one ID, which stands for the service and the service's ID of the thing alone and holds no tenant's data.
+- **The ID is the host app's own.**
+  The host app gives each thing in an external service one ID, which stands for the service and the service's ID of the thing alone and holds no tenant's data.
   The key holds that ID, and never the service's ID of the thing.
-  A job definition whose input names such a thing finds the project's ID before its submitted job takes a lock, and makes it when the project has not seen the thing.
+  A job definition whose input names such a thing finds the host app's ID before its submitted job takes a lock, and makes it when the host app has not seen the thing.
   A thing that is still to be created in the external service has no ID yet.
   The submitted job that creates it takes the thing's locks once the thing has its ID, and its job definition's design doc says what keeps the creation apart from other work.
 - **One key across tenants for a shared thing.**
   A thing that the work of several tenants can reach has one key for all of them.
   Two tenants who both change one shared document lock the same key, so their writes to it are kept apart.
   A thing that belongs to one tenant has that tenant in its ID.
-  An example is a copy of a document that the project stores per tenant: each tenant's copy is a resource of its own.
+  An example is a copy of a document that the host app stores per tenant: each tenant's copy is a resource of its own.
 - **Lock rows are not per tenant.**
   The lock rows of resources that several tenants can reach are the one place where rows of several tenants meet under one key ([fairness.md](fairness.md#operational-notes)).
 - Locks keep the job scheduler's own submitted jobs apart.
@@ -76,6 +84,7 @@ A job definition names its resources there too, and the job scheduler does not r
 
 ### Read locks
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **Shared.**
@@ -91,6 +100,7 @@ A job definition names its resources there too, and the job scheduler does not r
 
 ### Write locks
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **Exclusive.**
@@ -111,6 +121,7 @@ A job definition names its resources there too, and the job scheduler does not r
 
 ### A submitted job that holds a write lock
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A write lock keeps every other submitted job off its resource, readers included.
@@ -136,7 +147,7 @@ The answer is priority inheritance: the holder goes ahead of the work that waits
 - **A wait that gives the permit back at once.**
   These forced yields give the permit back at once:
 
-  - A yield after a [rate-limited error](retries-and-limits.md#typed-errors), which the external service answered with a `Retry-After` time, whichever scope the error names: all of the project's calls to the external service, or only one tenant's, since some external services throttle per user.
+  - A yield after a [rate-limited error](retries-and-limits.md#typed-errors), which the external service answered with a `Retry-After` time, whichever [scope](retries-and-limits.md#typed-errors) the error names.
     Nobody can call the external service at that scope before that time anyway.
   - A yield for a lock that is not free, as the [rule against deadlock](#no-deadlock) needs.
 
@@ -191,6 +202,8 @@ The other answers and presets, the input identity and a job definition's own rul
   Neither submitted job is declined or cancelled.
 
 The job scheduler finds an earlier submitted job by the tenant, the job definition and the target, which the job definition derives from the submitted job's input.
+The target is text, and the job scheduler sets no limit on its length.
+A target that the database refuses raises the database's own error from the submit, and an empty target is an ordinary value.
 
 These rules hold for every overlap rule, a preset or a job definition's own:
 
@@ -227,6 +240,7 @@ A periodic task's overlap rule differs only in this:
 
 ### Taking locks
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The loop takes a lock at a job iteration boundary, before the job iteration that needs it.
@@ -251,6 +265,7 @@ Only a lock on a resource that a [commit step](loop.md#the-commit-step) has just
 
 ### Waiting for a lock
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **A submitted job that waits holds no permit.**
@@ -271,6 +286,7 @@ Only a lock on a resource that a [commit step](loop.md#the-commit-step) has just
 
 ### Release
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **A read lock when its read ends.**
@@ -294,6 +310,7 @@ Only a lock on a resource that a [commit step](loop.md#the-commit-step) has just
 
 ### No deadlock
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A submitted job takes its locks at different times, so two submitted jobs could each hold what the other waits for.
@@ -341,6 +358,7 @@ A permit or a lock of a [fan-out child](workflows.md#fan-out-and-join) also name
 - **The fencing token rises with every dispatch and rescue.**
   Each dispatch and each rescue of a Procrastinate job gives the rows of that Procrastinate job a higher fencing token.
   A rescue also makes its new Procrastinate job the holder in these rows.
+  The [job record](job-record.md#what-it-holds) keeps the submitted job's last fencing token, since a permit's row is deleted when the permit is released.
 - **A stale worker changes nothing.**
   Everything a worker writes for a Procrastinate job names that Procrastinate job and carries the fencing token the worker started with: a state save, a mark of a done input, a yield, a taken lock and a release.
   A write changes nothing unless a permit names that Procrastinate job with that token, and the loop that made it stops before its next job iteration.
@@ -354,6 +372,7 @@ A permit or a lock of a [fan-out child](workflows.md#fan-out-and-join) also name
 
 ### Edits made outside the job scheduler
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 Something else, such as a person in the external service itself, can change a resource at any time, and no lock covers that.
@@ -361,6 +380,7 @@ A submitted job therefore checks the resource's [change marker](../glossary.md) 
 
 ## Settings and limits
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **The longest wait with a kept permit**: read by [A submitted job that holds a write lock](#a-submitted-job-that-holds-a-write-lock), which gives the permit back once a forced yield's wait lies past it.

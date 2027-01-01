@@ -1,12 +1,14 @@
 ---
 title: Migrations
-summary: How the package's tables reach a project's database and change from release to release, with and without Alembic in the project.
+summary: How the package's tables reach a host app's database and change from release to release, with and without Alembic in the host app.
 layer: architecture
-status: specified
+status: implemented
 milestone: first-release
 priority: must
 components: [storage]
 tags: [database, migrations, alembic, compatibility]
+code:
+  - procrastinate_iteration.migrations
 related:
   - behavior/jobs.md
   - architecture/setup.md
@@ -21,18 +23,18 @@ related:
 # Migrations
 
 The package ships its tables as Alembic revisions inside the installed package.
-A project with Alembic takes them into its own migration history as one more branch, and a project without it runs the package's migration command.
+A [host app](glossary.md) with Alembic takes them into its own migration history as one more branch, and a host app without it runs the package's migration command.
 Within one major version, a revision only adds to the schema, so different releases of the package can work on one database at the same time.
 
 ## Context and scope
 
 - **Owns:** the package's tables as a whole, the revisions, the migration command, the rules that every revision follows, and the compatibility span.
-- **Relies on** Alembic ([ITER-0002](decisions/ITER-0002-sqlalchemy-and-alembic.md)), and on Procrastinate's schema, which the project applies with Procrastinate's own means.
-- **Leaves** to the docs of [the job scheduler](jobs/index.md) what each table is for, and to the project when a deployment applies the revisions.
+- **Relies on** Alembic ([ITER-0002](decisions/ITER-0002-sqlalchemy-and-alembic.md)), and on Procrastinate's schema, which the host app applies with Procrastinate's own means.
+- **Leaves** to the docs of [the job scheduler](jobs/index.md) what each table is for, and to the host app when a deployment applies the revisions.
 
 ## Requirements fulfilled
 
-- [Work across a new version of the project](../behavior/jobs.md#work-across-a-new-version-of-the-project): [Compatible schema changes](#compatible-schema-changes) and [The compatibility span](#the-compatibility-span).
+- [Work across a new version of the host app](../behavior/jobs.md#work-across-a-new-version-of-the-host-app): [The migration command](#the-migration-command), [Compatible schema changes](#compatible-schema-changes) and [The compatibility span](#the-compatibility-span).
 
 ## Building blocks
 
@@ -40,12 +42,13 @@ Within one major version, a revision only adds to the schema, so different relea
 
 - **Their names** start with `procrastinate_iteration_`, the version table of [the migration command](#the-migration-command) included.
 - **They are the package's own.**
-  A project reads jobs only through [the package's operations](jobs/interfaces.md), so the layout of a table can change with a revision and no caller.
+  A host app reads jobs only through [the package's operations](jobs/interfaces.md), so the layout of a table can change with a revision and no caller.
 - **No foreign key crosses to other tables.**
-  The IDs of Procrastinate jobs are plain numbers, the tenant is text that the package does not interpret, and a project's table holds a job's ID as a plain value.
-- **The job record's ID** is a UUID of version 7, since it leaves the package, such as in a project's web API.
-  A small function of the package makes it, from the time in milliseconds and random bits, as [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) lays it out.
-  Two IDs of the same millisecond have no order between them, and nothing relies on one.
+  The IDs of Procrastinate jobs are plain numbers, the tenant is text that the package does not interpret, and a host app's table holds a job's ID as a plain value.
+- **The job record's ID** is a UUID of version 7, since it leaves the package, such as in a host app's web API.
+  On Python 3.14 and later, `uuid7` of Python's `uuid` module makes it.
+  On older versions, the package's own code makes it from the time in milliseconds and random bits, as [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562) lays it out.
+  Nothing relies on an order between two IDs of the same millisecond.
   The IDs of the other tables stay inside the package.
   They are `bigint`, or the rows are keyed by what they belong to.
 - **A status and an end cause are stored as text,** not as an enum type of the database, so a new value changes no type.
@@ -62,11 +65,18 @@ Within one major version, a revision only adds to the schema, so different relea
 
 ### The migration command
 
-`python -m procrastinate_iteration migrate` applies the package's revisions, for a project without Alembic.
+`python -m procrastinate_iteration migrate` applies the package's revisions, for a host app without Alembic.
 
 - **It runs the package's revisions alone,** and keeps the applied one in the version table `procrastinate_iteration_alembic_version`.
-- **It takes the database address as an argument,** since the package reads no environment variable of its own.
-- **It touches nothing of Procrastinate's schema,** which the project applies first with Procrastinate's own command.
+- **It takes the database address as its one argument,** in the form that [What a host app passes in](setup.md#what-a-host-app-passes-in) gives, since the package reads no environment variable of its own.
+  Nothing that it prints holds the address.
+- **It prints** one line per applied revision, or one line when there is none to apply.
+- **Its exit status** is one of these:
+  - 0: every revision is applied, or the database holds a revision of a newer release, as after a rollback of the host app, and the command then applies nothing and says so.
+  - Not 0, with the error printed: a revision fails, the argument is missing, the database cannot be reached, or the wait for another run takes too long.
+- **Two runs at the same time** follow one another, so the second finds nothing to apply.
+  A run that waits for longer than 600 seconds, a fixed value, gives up with an error.
+- **It touches nothing of Procrastinate's schema,** which the host app applies first with Procrastinate's own command.
 
 ### Compatible schema changes
 
@@ -98,36 +108,38 @@ The span covers the schema, and what the package itself writes into job records 
 - The arguments of a Procrastinate job are IDs only, and a later release adds an argument only with a default.
 - Each Procrastinate task of the package accepts and ignores arguments that it does not know.
 - The names of the package's Procrastinate tasks stay the same.
+- A new value of a status, a pending reason, an end cause or a limit is first read by a release of one major version, and only the next major version writes it.
+  The reason is that any two releases of one major version work on one database, and an older process refuses a row with a value that it does not know.
 
-For the input and the saved state of a job definition, the steps are the project's own releases, and the span is at least one of them ([jobs across releases](jobs/releases.md)).
+For the input and the saved state of a job definition, the steps are the host app's own releases, and the span is at least one of them ([jobs across releases](jobs/releases.md)).
 
 ## Runtime
 
-### In a project with Alembic
+### In a host app with Alembic
 
-The project adds the package's folder of revisions to its `version_locations`, beside Procrastinate's.
+The host app adds the package's folder of revisions to its `version_locations`, beside Procrastinate's.
 `alembic upgrade heads` then applies every branch ([guide](../guides/apply-the-migrations-with-alembic.md)).
 
-- **Autogenerate** does not know the package's tables, so the project's Alembic environment leaves out every table whose name starts with `procrastinate_iteration_`.
+- **Autogenerate** does not know the package's tables, so the host app's Alembic environment leaves out every table whose name starts with `procrastinate_iteration_`.
   The filter that Procrastinate's docs give, for names that start with `procrastinate_`, covers them too.
-- **A revision of the project that needs one of the package's tables** names the package's revision as the one it depends on.
+- **A revision of the host app that needs one of the package's tables** names the package's revision as the one it depends on.
 
-### In a project without Alembic
+### In a host app without Alembic
 
-The project applies Procrastinate's schema, and then runs [the migration command](#the-migration-command) ([guide](../guides/apply-the-migrations-without-alembic.md)).
-A project that moves to Alembic later stamps `procrastinate_iteration@head` once, and does not use the command again.
+The host app applies Procrastinate's schema, and then runs [the migration command](#the-migration-command) ([guide](../guides/apply-the-migrations-without-alembic.md)).
+A host app that moves to Alembic later stamps `procrastinate_iteration@head` once, and does not use the command again.
 
 ### Raising the package's version
 
-- **Within one major version,** a project may skip releases.
-- **To a new major version,** a project goes through the last release before it: one release of the project uses that release, and a later one uses the new major version.
-  The code of each release of the project then works with the schema of the next, and a rollback by one release works too.
+- **Within one major version,** a host app may skip releases.
+- **To a new major version,** a host app goes through the last release before it: one release of the host app uses that release, and a later one uses the new major version.
+  The code of each release of the host app then works with the schema of the next, and a rollback by one release works too.
 
 ## Concurrency and failure
 
 - **A revision runs in one transaction,** except the kinds below, so a failed revision leaves nothing of itself behind.
   The migration command gives each revision a transaction of its own, so the revisions before the failed one stay applied, and a rerun starts at the failed one.
-  In a project with Alembic, the project's Alembic environment decides whether the revisions of one run share a transaction.
+  In a host app with Alembic, the host app's Alembic environment decides whether the revisions of one run share a transaction.
 - **A concurrent index build** cannot run in a transaction, so it runs in Alembic's `autocommit_block`.
   A failed build leaves an invalid index behind ([PostgreSQL 18's `CREATE INDEX`](https://www.postgresql.org/docs/18/sql-createindex.html), checked 2026-12-18), so the revision first drops an index of that name if one exists.
 - **A large data change** is a revision of its own and commits its rows in batches, so that no transaction holds a table's rows locked for long.
@@ -137,7 +149,7 @@ A project that moves to Alembic later stamps `procrastinate_iteration@head` once
 
 - **Creating the tables from the models,** as SQLAlchemy's tutorials do with `create_all`: a schema made that way has no history, so it cannot be brought to a later form.
 - **A dependency of the first revision on Procrastinate's revisions:** Alembic would order the two branches, and the migration command would have to load and stamp Procrastinate's revisions in a database that Procrastinate's own command filled.
-- **A version 7 UUID from the platform:** Python has `uuid.uuid7` only from 3.14 and PostgreSQL has `uuidv7()` only from 18, and the package supports older versions of both.
+- **A version 7 UUID from the database:** PostgreSQL has `uuidv7()` only from 18, and the package supports older versions.
 
 ## Decisions
 

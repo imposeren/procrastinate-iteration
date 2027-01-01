@@ -47,7 +47,7 @@ The short form here is what every session needs at once.
     All links must resolve (`docs/meta/linking.md`).
 08. Don't commit unless asked.
     Each commit becomes a permanent doc version, so subjects for doc changes describe the spec change (`spec: …`).
-09. Before handing code over for review or proposing a commit, run the commit hooks (`prek run` on the staged change) and the tests, get it reviewed in a fresh context against the docs it implements and the triggered items of `docs/architecture/review-checklist.md`, and its code reviewed separately, and check behavior changes live (`docs/agents/working-from-specs.md#implementing-a-specified-doc`, "Review before a commit").
+09. Before handing code over for review or proposing a commit, run the commit hooks (`prek run` on the staged change), the type check, which `prek run` leaves out (`prek run --stage manual --all-files pyrefly-check`), and the tests, get it reviewed in a fresh context against the docs it implements and the triggered items of `docs/architecture/review-checklist.md`, and its code reviewed separately, and check behavior changes live (`docs/agents/working-from-specs.md#implementing-a-specified-doc`, "Review before a commit").
     Say if the review was skipped, and why.
 10. Before removing, reverting or rewriting something done for the work under way (in this session or in this branch's earlier commits) because a rule or an instruction seems to call for it, stop and ask.
     An undo the user asks for covers what was done only for the reason they name.
@@ -70,7 +70,28 @@ docker compose run --rm docs list --status changed         # what's left to redo
 docker compose run --rm docs-build && docker compose up docs-serve   # site on http://127.0.0.1:8071
 ```
 
-Status: specified, nothing is built yet.
+Summary of [The test services](docs/architecture/dev-environment.md#the-test-services) (open it only if you need a fact missing here):
+
+```
+docker compose run --rm tests-py314 pytest <path>          # some tests; tests-py311 is the lowest Python version
+docker compose --profile tests down                        # stop the test database too
+```
+
+Summary of [Hooks by hand](docs/architecture/quality-gate.md#hooks-by-hand) (open it only if you need a fact missing here):
+
+```
+prek run --stage manual --all-files                        # every hook, the type check and all tests on both versions
+prek run --stage manual --all-files pyrefly-check          # the type check alone
+```
+
+Tests are grouped by importance, and each new test carries the marker of its group: `main_case`, `side_case` or `rare_case` (their meanings: [`pyproject.toml`](pyproject.toml)).
+In a test file, the tests of one group stand together below one comment line, such as `# ---- Main cases ----`.
+When a change edits an older test without a group, move it into its group's section and give it the marker.
+
+Coverage report: `.coverage-reports/coverage.xml`, written by the full suite on Python 3.14, `docker compose run --rm tests-py314` without a command of its own.
+
+Status: the first release is built and not published yet.
+What comes after it has the milestone `later` in the docs.
 
 ## Agents and skills
 

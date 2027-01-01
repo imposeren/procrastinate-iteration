@@ -25,7 +25,7 @@ The `later` row in detail:
 
 - CI, the automatic checks after every push ([BASE-0002](architecture/decisions/BASE-0002-quality-gate-no-mistakes-and-prek.md)).
 - Joining a job's submit to a caller's transaction without SQLAlchemy, such as on a plain `psycopg` connection.
-- [Periodic tasks](architecture/jobs/periodic-tasks.md) — work at set times that a project declares in code.
+- [Periodic tasks](architecture/jobs/periodic-tasks.md) — work at set times that a host app declares in code.
 - [Schedules that people set](architecture/jobs/schedules.md) — stored schedules that start a job when they are due.
 - [Workflows](architecture/jobs/workflows.md) — a job of several stages, with work that runs side by side.
 

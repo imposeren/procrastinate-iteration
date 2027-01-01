@@ -46,24 +46,24 @@ Why the setup looks like this: [architecture/dev-environment.md](../architecture
 - Until the project has CI, run the [full checks](#full-checks) when that section says to.
 - To read the docs as a site: `docker compose run --rm docs-build && docker compose up docs-serve`, then open http://127.0.0.1:8071.
   `docker compose run --rm docs build --include-worktree` shows uncommitted edits.
-- After a rebase, run `prek run --from-ref <base> --to-ref HEAD`, which checks every file that the branch changed ([why](../architecture/quality-gate.md#prek-on-commit)).
+- After a rebase, run `prek run --stage manual --from-ref <base> --to-ref HEAD`, which checks every file that the branch changed ([why](../architecture/quality-gate.md#prek-on-commit)).
 
 ## Full checks
 
-Until the project has [CI](../architecture/quality-gate.md#ci-after-push), run these by hand before a branch is merged and before a release:
+Until the project has [CI](../architecture/quality-gate.md#ci-after-push), run this by hand before a branch is merged and before a release:
 
-- Every commit hook on all files, with `prek run --all-files`.
-- The full test suite, once the project has tests, with the commands in [Tests by hand](../architecture/quality-gate.md#tests-by-hand).
-- Each check that the project added as a `commit-msg` hook, since `prek run` leaves those out.
+- `prek run --stage manual --all-files`, which runs every commit hook on all files.
+  It also runs what a plain `prek run` leaves out: the type check and the [full test suite](../architecture/quality-gate.md#tests-by-hand) on every tested Python version.
 
 ## Check that it worked
 
-- `prek run --all-files` runs every hook and passes on a clean checkout.
+- `prek run --stage manual --all-files` runs every hook, the type check and the tests included, and passes on a clean checkout.
+  The first run builds the test images.
 
 ## If something goes wrong
 
-- Hooks fail on files you didn't touch: run `prek run --all-files` on a clean `main` to see whether the problem is already there.
+- Hooks fail on files you didn't touch: run `prek run --stage manual --all-files` on a clean `main` to see whether the problem is already there.
 - A commit made with `--no-verify` skips the hooks, and until the project has CI, nothing checks it before the [full checks](#full-checks).
-  Run `prek run --all-files` by hand.
+  Run `prek run --stage manual --all-files` by hand.
 - A docs command stops with "Permission denied" for a file in `site/` or `.docspecsite-cache/`, or one of those folders belongs to another user: the container ran under another user ID than yours.
   Add the two lines to `.env` as in [Steps](#steps), give those folders back with `sudo chown -R "$(id -u):$(id -g)" <folder>`, and run the command again.

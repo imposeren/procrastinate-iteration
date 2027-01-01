@@ -2,7 +2,7 @@
 title: Development environment
 summary: How the project runs on a developer's machine — Docker Compose as the single entry point, and what the host needs.
 layer: architecture
-status: [implemented, specified]
+status: implemented
 milestone: foundation
 priority: must
 components: [dev-environment]
@@ -11,6 +11,7 @@ related:
   - architecture/decisions/BASE-0003-docker-compose-as-entry-point.md
   - architecture/decisions/PYCHK-0001-prebuilt-python-checks.md
   - architecture/decisions/ITER-0003-pytest-for-tests.md
+  - architecture/decisions/ITER-0005-hatchling-as-build-backend.md
   - architecture/docs-tooling.md
   - architecture/quality-gate.md
   - guides/contributor-setup.md
@@ -18,8 +19,8 @@ related:
 
 # Development environment
 
-The docs tools run through **Docker Compose**, defined in `compose.yaml` at the repo root, and so do the project's own services and tools as they are added.
-The commit hooks, and `uv` through them, run with `prek` on the host.
+The docs tools and the tests run through **Docker Compose**, defined in `compose.yaml` at the repo root, and [Services](#services) lists what it runs.
+The commit hooks, and `uv` through them, run with `prek` on the host, and the type check among them runs in a [test container](#the-test-services).
 Once the project has [CI](quality-gate.md#ci-after-push), it uses the same images.
 Rationale: [BASE-0003](decisions/BASE-0003-docker-compose-as-entry-point.md) (an [architecture decision record](../meta/glossary.md#adr)).
 
@@ -89,8 +90,6 @@ Conventions:
 
 ### The test services
 
-> **Not built yet.**
-
 | Service | Profile | Purpose |
 | -- | -- | -- |
 | `postgres` | `tests` | PostgreSQL 18 for the tests, with a health check that the test services wait for. Reached by the compose services only. |
@@ -99,12 +98,22 @@ Conventions:
 
 `docker compose run --rm tests-py311` runs the whole suite with `pytest` ([ITER-0003](decisions/ITER-0003-pytest-for-tests.md)), and starts `postgres` when it is not up.
 `docker compose run --rm tests-py311 pytest <path>` runs a part of it.
-Each test service has a test database of its own, so they can run at the same time.
+
+The tests run in parallel with `pytest-xdist`, in one process per CPU core (`-n auto` in pytest's settings in `pyproject.toml`).
+`-n 0` turns this off, such as to stop at a breakpoint: `docker compose run --rm tests-py311 pytest -n 0 <path>`.
+Each test process has a database of its own, whose name is the service's database name plus the name of the process.
+So tests that run at the same time never see each other's rows.
+
+- **The image:** each test service has one of its own, with its version of Python, the packages of `uv.lock` and the package itself, which [Hatchling](decisions/ITER-0005-hatchling-as-build-backend.md) builds as an editable install.
+- **The database:** each test service has one of its own, so they can run at the same time.
+  The environment variable `TEST_DATABASE_URL` of a test service holds the address of its database.
+- **The data:** the data of `postgres` is in memory, so the databases are new and empty each time `postgres` starts, and not at each test run.
+- **Stopping `postgres`:** it keeps running after the tests, and `docker compose --profile tests down` stops it with the rest.
+  A plain `docker compose down` leaves it running, since it belongs to a profile.
+
 When the tests are run: [quality-gate.md](quality-gate.md#tests-by-hand).
 
 ### Python versions
-
-> **Not built yet.**
 
 The package supports Python 3.11 and later, as `requires-python` in `pyproject.toml` says.
 These checks keep newer language features and newer parts of the standard library out:

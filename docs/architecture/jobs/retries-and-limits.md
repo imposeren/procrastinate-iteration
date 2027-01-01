@@ -2,11 +2,13 @@
 title: Retries and limits
 summary: How the job scheduler retries failed calls to an external service, and the limits that end a submitted job that would otherwise go on forever.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs]
 tags: [background-jobs, retries, errors]
+code:
+  - procrastinate_iteration.errors
 related:
   - behavior/jobs.md
   - architecture/jobs/loop.md
@@ -30,16 +32,22 @@ A submitted job that a limit ends gets the status `failed` with the reason, and 
 
 The job scheduler owns the typed errors, the retry mechanism and the limits.
 The code that calls an external service owns the mapping from that service's responses to the typed errors.
-The loop passes the typed error of each failed call to the usage guard when it settles the job iteration ([loop.md](loop.md#between-two-job-iterations)).
+The loop passes the typed error of a failed call, when it has one, to the usage guard when it settles or reports the calls of the job iteration ([loop.md](loop.md#between-two-job-iterations)).
 What the usage guard does with them is its own part: how a 429 slows calls down, and when widespread temporary errors pause an external service.
 
 ## Requirements fulfilled
 
 - [How it ends](../../behavior/jobs.md#how-it-ends): [Typed errors](#typed-errors), [Limits on a submitted job](#limits-on-a-submitted-job) and [One retry mechanism](#one-retry-mechanism).
-- [Other endings](../../behavior/jobs.md#other-endings): [The limits on rate-limited waiting time and on start-overs](#the-limits-on-rate-limited-waiting-time-and-on-start-overs) and [Item-level permanent errors](#item-level-permanent-errors).
 - [Pacing](../../behavior/jobs.md#pacing): [One retry mechanism](#one-retry-mechanism).
-- [Cost of the work](../../behavior/jobs.md#cost-of-the-work): [Limits on a submitted job](#limits-on-a-submitted-job).
 - [An external service with problems](../../behavior/jobs.md#an-external-service-with-problems): [Limits on a submitted job](#limits-on-a-submitted-job).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [Other endings](../../behavior/jobs.md#other-endings): [The limits on rate-limited waiting time and on start-overs](#the-limits-on-rate-limited-waiting-time-and-on-start-overs) and [Item-level permanent errors](#item-level-permanent-errors).
+- [Cost of the work](../../behavior/jobs.md#cost-of-the-work): [Limits on a submitted job](#limits-on-a-submitted-job).
 - [The limit for other jobs](../../behavior/jobs.md#the-limit-for-other-jobs): [The limit on waiting](#the-limit-on-waiting).
 
 ## Building blocks
@@ -50,9 +58,11 @@ The code that calls an external service raises one of these errors, and each car
 
 | Error | Meaning | Carries |
 | -- | -- | -- |
-| Rate limited | The external service refused the call because of a rate limit. | The wait time from the `Retry-After` header, when the service gave one, and the scope that the external service throttled. |
+| Rate limited | The external service refused the call because of a rate limit. | The wait time from the `Retry-After` header, when the service gave one, and the scope that the external service throttled, as below. |
 | Temporary | The call failed in a way that may pass, such as a 5xx, a timeout or a refused connection. | Only the outcome below, which every typed error carries. |
-| Permanent | The call can never succeed, such as a change to a document that was deleted. | The reason, and the item it concerns. |
+| Permanent | The call can never succeed, such as a change to a document that was deleted. | The reason, and the item it concerns when it concerns one. |
+
+The throttled scope of a rate-limited error is all of the [host app](../glossary.md)'s calls to the external service, or only those for the tenant of the failed call, since some external services throttle per user.
 
 Every typed error also carries its **outcome**: whether the call may have taken effect, which is "no effect" or "unknown".
 The outcome matters only for a job iteration that is [not idempotent](loop.md#job-iterations-that-are-not-idempotent).
@@ -73,7 +83,7 @@ A second external service with other limits maps its responses to the same error
 
 Reaching a limit sets the submitted job's status to `failed` with the limit as the [end cause](observability.md#the-end-cause), which names the limit.
 No code of the job definition sees that ending, so the job scheduler calls the job definition's [scheduler-ending hook](observability.md#the-scheduler-ending-hook) after the commit.
-The hook comes with the milestone `later`, and in the first release a project [reads](interfaces.md) the ending from the job record.
+The hook comes with the milestone `later`, and in the first release a host app [reads](interfaces.md) the ending from the job record.
 
 These rules hold for each of them:
 
@@ -85,19 +95,30 @@ The limits are:
 - **Temporary errors in a row for the same job iteration.**
   Temporary and unexpected errors count.
   Rate-limited errors do not count, and a job iteration that succeeds resets the count.
+  When the loop goes back to the state that was saved last, the job iterations after that state count as not finished, for this limit and for the limit on Procrastinate jobs without progress.
+
 - **Procrastinate jobs without progress.**
   The limit is the number of the submitted job's Procrastinate jobs in a row that end without a finished job iteration or single action.
-  A Procrastinate job that ends with a yield for a "not now" from the usage guard is left out: it neither counts nor resets the count.
-  A low budget and an external service with problems are therefore not held against the submitted job.
-  Every other Procrastinate job that ends without one counts, whatever the reason for its yield.
-  One whose worker was killed neither counts nor resets the count, since the limit on rescues below counts it.
-  Neither does one that was aborted at the end of the graceful timeout.
-  A Procrastinate job with a finished job iteration or single action resets the count.
-  A submitted job whose cursor never moves, or whose job iteration always meets a 429, ends here.
+  What a Procrastinate job does to the count depends on how it ends:
+
+  - **With a yield after a finished job iteration or single action:** it resets the count.
+  - **With any other yield:** it counts, whatever the reason for the yield, except a "not now" from the usage guard, which leaves the count as it was.
+    A low budget and an external service with problems are therefore not held against the submitted job.
+  - **Broken off with an error,** so that it has Procrastinate's status `failed` and the [recovery task](recovery.md#the-recovery-task) puts its submitted job back: it counts, also when it had finished a job iteration.
+    The count then begins at 1 when a checkpoint had saved one.
+  - **With a killed worker, or aborted at the end of the graceful timeout:** it does not count.
+    It resets the count when a checkpoint had saved a job iteration or single action that it finished, and otherwise leaves the count as it was, since nothing is known of a later one.
+    The limit on rescues below counts a killed worker.
+  - **On a worker that does not know the registered name of the job definition:** it leaves the count as it was, since it changes no record ([releases.md](releases.md#a-retired-or-renamed-job-definition)).
+
+  A submitted job whose job iteration always meets a 429 ends here.
+  A submitted job whose job iterations succeed without ever moving its cursor has progress for this limit, and ends at the limit on running time.
+
 - **Rescues.**
   The limit is the number of times the submitted job was rescued after a killed worker ([recovery.md](recovery.md#stalled-procrastinate-jobs)).
   Nothing resets the count.
   A submitted job that kills its own worker, for example by using too much memory, ends here.
+
 - **Running time.**
   The limit is the time in which workers have run the submitted job ([The running time limit](#the-running-time-limit)).
 
@@ -115,6 +136,7 @@ The longest hold of a write lock is not a limit: it only logs a warning ([locks.
 
 #### The limits on rate-limited waiting time and on start-overs
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 - **Rate-limited waiting time.**
@@ -147,6 +169,7 @@ The limit is set per job definition, and ends a submitted job that goes on worki
 
 #### The limit on waiting
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A submitted job makes **progress** each time one of its job iterations or single actions finishes.
@@ -192,23 +215,28 @@ The yield also defers a [wake-up](fairness.md#the-dispatcher) for that time, whi
 
 - **After a rate-limited error**, the rest of the submitted job waits until the time the error gives, plus a random jitter.
   The largest jitter is the same setting as after a temporary error.
+  A time of more than 365 days, from an error or from a "not now" of the usage guard, counts as 365 days.
   Without such a time, the wait is the delay after a temporary error, which grows here with the Procrastinate jobs in a row without progress, and the error still does not count as a temporary one.
   The jitter keeps many submitted jobs that got the same wait time from coming back at the same moment.
 - **After a temporary error**, the rest waits with a delay that grows from one error to the next, with jitter.
   The first delay, its growth, its maximum and the largest jitter are settings.
 - **After an unexpected error**, which is any exception that is not one of the typed errors, the loop saves the state after the last finished job iteration.
   It then handles the error like a temporary one, and the error counts toward the same limit.
+  When that state cannot be stored, because its model refuses it or a value has no form in JSON, the loop goes back to the state that was saved last.
   A bug or a database error therefore neither loses the progress nor runs the submitted job again forever.
+  An error of the job definition is an unexpected error too when it picks the next job iteration, gives that job iteration's usage items or, at a checkpoint, gives the count of done work.
+  So is a state that cannot be stored at a checkpoint or at a yield.
 - **After a permanent error**, the submitted job's status becomes `failed`, unless the job definition treats the error as [item-level](#item-level-permanent-errors).
 - **A job iteration that is not idempotent** follows these rules only after an error whose outcome is "no effect".
   After a typed error whose outcome is unknown, whatever its type, or an unexpected error, the submitted job's status becomes `failed`, as [loop.md](loop.md#job-iterations-that-are-not-idempotent) says.
 
 The job scheduler's Procrastinate tasks have no Procrastinate retry strategy, so Procrastinate never runs a Procrastinate job again on its own.
 A Procrastinate job that Procrastinate aborts at the end of the graceful timeout ([stopping-and-cancellation.md](stopping-and-cancellation.md#a-worker-that-is-told-to-stop)), or that ends any other way without a yield or a terminal status, is handled by the job scheduler's [recovery](recovery.md), so one mechanism handles every interrupted Procrastinate job.
-A call that a project makes outside the job scheduler, such as inside a web request, gets no retry from the job scheduler.
+A call that a host app makes outside the job scheduler, such as inside a web request, gets no retry from the job scheduler.
 
 #### Item-level permanent errors
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 Each job definition's design doc decides whether its submitted jobs skip a failed item and go on, and for which permanent errors.
@@ -222,11 +250,15 @@ The names and defaults of the settings that the first release reads are in [setu
 
 - **The first delay, its growth, its maximum and the largest jitter** of the retry after a temporary error: read by [One retry mechanism](#one-retry-mechanism).
 - **The limits on temporary errors in a row, on Procrastinate jobs without progress and on rescues**: read by [Limits on a submitted job](#limits-on-a-submitted-job).
-- **The limit on rate-limited waiting time**, and **the limit on start-overs**, one value for all job definitions, whose default value [Other endings](../../behavior/jobs.md#other-endings) gives: read by [The limits on rate-limited waiting time and on start-overs](#the-limits-on-rate-limited-waiting-time-and-on-start-overs).
-  Both come with the milestone `later`.
 - **The running time limit**, per job definition: read by [The running time limit](#the-running-time-limit).
+
+### Further settings
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- **The limit on rate-limited waiting time**, and **the limit on start-overs**, one value for all job definitions, whose default value [Other endings](../../behavior/jobs.md#other-endings) gives: read by [The limits on rate-limited waiting time and on start-overs](#the-limits-on-rate-limited-waiting-time-and-on-start-overs).
 - **The default limit on waiting**, whose default value [The limit for other jobs](../../behavior/jobs.md#the-limit-for-other-jobs) gives, and **a job definition's own time or "never"**: read by [The limit on waiting](#the-limit-on-waiting).
-  They come with the milestone `later`.
 
 ## Ways not taken
 

@@ -2,11 +2,13 @@
 title: Testing job definitions and the job scheduler
 summary: The settings and helpers for the tests of job definitions, and what the job scheduler's own tests cover.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs, test-helpers]
 tags: [background-jobs, testing]
+code:
+  - procrastinate_iteration.testing
 related:
   - architecture/jobs/loop.md
   - architecture/jobs/locks.md
@@ -49,7 +51,7 @@ A public module of the package gives the author of a job definition:
 - **A test runner,** which runs a submitted job in the test's own process ([The test runner](#the-test-runner)).
 - **A usage guard** that always answers "go".
 
-A project's tests use them on the project's own test database, in which the schemas of Procrastinate and of the package are applied ([migrations.md](../migrations.md)).
+A [host app](../glossary.md)'s tests use them on the host app's own test database, in which the schemas of Procrastinate and of the package are applied ([migrations.md](../migrations.md)).
 
 #### The test runner
 
@@ -57,11 +59,13 @@ The **test runner** takes the job scheduler and a submitted job's ID, and runs t
 It starts no Procrastinate worker and opens no pool of Procrastinate's.
 It runs the dispatcher and the submitted job's Procrastinate jobs itself, one after another, and marks each as finished.
 A test that waits for a later time, such as after a "not now", calls it again once that time has come.
+It raises an error when no job record has the ID, as after a submit that the test did not commit.
+When a submitted job is due and three runs of the dispatcher do not dispatch it, such as after errors of the database, it raises an error too, and the log has the cause.
 
 It works with the usual ways to keep tests apart:
 
 - **A test database whose changes are committed,** such as a new database for each test.
-  The test builds the job scheduler on its engine as the project does, enters it, submits, commits and calls the test runner.
+  The test builds the job scheduler on its engine as the host app does, enters it, submits, commits and calls the test runner.
 - **An outer transaction that is rolled back after the test.**
   The test builds the job scheduler on its open `AsyncConnection` in place of the engine.
   The package then opens its sessions on that connection, with savepoints for its transactions, and starts no dispatch of its own after a commit.
@@ -76,15 +80,16 @@ A test of the worker run itself, or of two processes at once, therefore needs a 
 A test helper checks that the current models of a job definition still read what earlier releases stored.
 
 - **What the author keeps.**
-  For each release of the project whose jobs may still be unfinished, the author keeps one example of the input and one of the saved state, with its schema version, as JSON files beside the tests.
+  For each release of the host app whose jobs may still be unfinished, the author keeps one example of the input and one of the saved state, as JSON files beside the tests.
+  The test that checks them names the schema version with which the saved state was written.
   The author writes an example's file from a model's JSON form when a release changes the input or the saved state, and never changes the file afterwards.
   An example goes once no job of its release can be unfinished, or once the version is raised.
 
 - **What the helper checks.**
-  It takes the job definition and the examples, and raises an error that names the example in these cases:
+  It takes the job definition, the files of the examples and that schema version, and raises an error that names the example in these cases:
 
   - The current model refuses the input or the saved state.
-  - The example's schema version is not the current one.
+  - The schema version that the test names is not the current one.
   - An unknown field that the helper adds to each model in the saved state is gone after a save.
 
 - **What a job iteration's own test adds.**
@@ -98,7 +103,7 @@ A test helper checks that the current models of a job definition still read what
 ### Tests of the job scheduler
 
 The tests run against PostgreSQL 18, on Python 3.11, the lowest version that the package supports, and on Python 3.14 ([dev-environment.md](../dev-environment.md#the-test-services)).
-Because the job scheduler imports nothing from a project's code, they use job definitions, tenants, resources and a usage guard made for the tests ([the boundary](index.md#the-boundary-of-the-job-scheduler)).
+Because the job scheduler imports nothing from a host app's code, they use job definitions, tenants, resources and a usage guard made for the tests ([the boundary](index.md#the-boundary-of-the-job-scheduler)).
 
 The job scheduler's own tests cover what crosses job definitions, each once the section it tests is due:
 
@@ -115,6 +120,7 @@ The job scheduler's own tests cover what crosses job definitions, each once the 
 
 #### Tests of further parts
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The tests also cover:

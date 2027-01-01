@@ -23,10 +23,12 @@ Each line gives the value of the ADR's `status` field, then its title ([meta/lif
 
 ### ITER — this package
 
-- [ITER-0001](ITER-0001-procrastinate-as-the-job-queue-system.md) — specified — Procrastinate as the job queue system
-- [ITER-0002](ITER-0002-sqlalchemy-and-alembic.md) — specified — SQLAlchemy in async mode on Psycopg 3, with Alembic revisions
-- [ITER-0003](ITER-0003-pytest-for-tests.md) — specified — pytest for tests
-- [ITER-0004](ITER-0004-pydantic-for-inputs-and-saved-states.md) — specified — Pydantic models for inputs and saved states
+- [ITER-0001](ITER-0001-procrastinate-as-the-job-queue-system.md) — implemented — Procrastinate as the job queue system
+- [ITER-0002](ITER-0002-sqlalchemy-and-alembic.md) — implemented — SQLAlchemy in async mode on Psycopg 3, with Alembic revisions
+- [ITER-0003](ITER-0003-pytest-for-tests.md) — implemented — pytest for tests
+- [ITER-0004](ITER-0004-pydantic-for-inputs-and-saved-states.md) — implemented — Pydantic models for inputs and saved states
+- [ITER-0005](ITER-0005-hatchling-as-build-backend.md) — implemented, specified — Hatchling as the build backend
+- [ITER-0006](ITER-0006-croniter-for-the-recovery-schedule.md) — implemented — croniter to check the recovery schedule
 
 ### BASE — from the template
 

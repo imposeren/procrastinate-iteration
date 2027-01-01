@@ -1,8 +1,8 @@
 ---
 title: Apply the migrations without Alembic
-summary: Create and update the package's tables in a project that does not use Alembic, with the package's own command.
+summary: Create and update the package's tables in a host app that does not use Alembic, with the package's own command.
 layer: guides
-status: specified
+status: implemented
 milestone: first-release
 priority: must
 components: [storage]
@@ -14,7 +14,7 @@ related:
 
 # Apply the migrations without Alembic
 
-Use this guide in a project that has no Alembic of its own.
+Use this guide in a [host app](../architecture/glossary.md) that has no Alembic of its own.
 At the end, your database holds the tables of Procrastinate and of `procrastinate-iteration`.
 Why it works this way: [architecture/migrations.md](../architecture/migrations.md).
 

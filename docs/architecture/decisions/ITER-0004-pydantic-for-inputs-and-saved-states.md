@@ -2,7 +2,7 @@
 title: "ITER-0004: Pydantic models for inputs and saved states"
 summary: A job definition writes its input and its saved state as Pydantic models, which the package validates, stores as JSON and reads back.
 layer: architecture
-status: specified
+status: implemented
 date: 2026-12-29
 components: [jobs, storage]
 tags: [adr, python, background-jobs]
@@ -17,9 +17,9 @@ related:
 
 ## Context
 
-A project hands each job an input, and each kind of job saves a state of its own ([the saved state](../jobs/loop.md#the-saved-state)).
-The package stores both as JSON and reads them back, often in another process and sometimes in another release of the project.
-The form in which a project writes them is a part of the package's public interface, so it is hard to change later.
+A host app hands each job an input, and each kind of job saves a state of its own ([the saved state](../jobs/loop.md#the-saved-state)).
+The package stores both as JSON and reads them back, often in another process and sometimes in another release of the host app.
+The form in which a host app writes them is a part of the package's public interface, so it is hard to change later.
 It has to meet these needs:
 
 - **Validation.**
@@ -27,7 +27,7 @@ It has to meet these needs:
 - **Data that two releases share.**
   Workers of two releases read and write the same saved states during a deploy, so an old worker must not lose what a new one added ([jobs across releases](../jobs/releases.md)).
 - **Common types survive JSON,** such as a time with its zone, a UUID or a set.
-- **Few and stable dependencies,** since a project has to accept each one, at a version that also fits its own code.
+- **Few and stable dependencies,** since a host app has to accept each one, at a version that also fits its own code.
 
 ## Options considered
 
@@ -59,7 +59,7 @@ The facts are from each project's docs at the tag, from PyPI, and from a run of 
    It has no version 1.0, so any release may change its interface.
 
 3. **Standard dataclasses, with functions of the job definition that dump and load them.**
-   No dependency, and a project may use any library behind the functions.
+   No dependency, and a host app may use any library behind the functions.
    A dataclass checks no value and raises on an unknown field.
    So every job definition has to write the checks, the handling of unknown fields and the JSON form of each type, and the package cannot see whether it did.
 
@@ -71,10 +71,10 @@ That is worth its size in a package that already brings SQLAlchemy.
 
 ## Consequences
 
-- Pydantic is a dependency of the package, also in a project that does not use it otherwise, in the range `>=2.12,<3`.
+- Pydantic is a dependency of the package, also in a host app that does not use it otherwise, in the range `>=2.12,<3`.
 - A job definition writes its input and its saved state on the package's [base models](../jobs/releases.md#the-base-models).
 - Pydantic itself accepts a misspelled field name in a saved state, as it does any unknown field, so the loop [checks for one](../jobs/releases.md#changing-a-saved-state) after each job iteration.
   In a model inside a list or a dict, a misspelled name stays unnoticed.
 - The loop dumps and loads the state at every checkpoint, which also checks a value that `model_copy` let through.
 - A move to Pydantic 3 is a new major version of the package.
-  A project can install Pydantic 3 only with that version, and it then changes its own models in the same step.
+  A host app can install Pydantic 3 only with that version, and it then changes its own models in the same step.

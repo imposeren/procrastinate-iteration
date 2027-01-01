@@ -1,15 +1,42 @@
 [project]
 name = "procrastinate-iteration"
-# A placeholder until the build takes the version from the git tag (docs/architecture/versioning.md).
-version = "0.0.0"
+# The build takes the version from the Git tag (docs/architecture/versioning.md).
+dynamic = ["version"]
 description = "Interruptible, resumable background jobs for Python on PostgreSQL, built on Procrastinate."
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1,<2",
+    # The same range as Procrastinate's own (ITER-0006 in docs/architecture/decisions/).
+    "croniter>=6.1",
+    # Only the minor versions that the tests ran against (ITER-0001 in docs/architecture/decisions/).
+    "procrastinate>=3.12.0,<3.13",
+    # Without the binary extra: the host app chooses the form of Psycopg.
+    "psycopg>=3.3.9,<4",
+    "pydantic>=2.12,<3",
+    "sqlalchemy[asyncio]>=2.1.10,<3",
+    "typing-extensions>=4.16,<5",
+]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.targets.sdist]
+# What a user needs: without this, the working notes and the agents' files would go in too.
+only-include = ["src", "README.md", "LICENSE"]
 
 [dependency-groups]
 dev = [
+    "psycopg[binary]",
     "pyrefly==1.4.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
     "ruff==0.17.3",
 ]
 
@@ -20,6 +47,39 @@ exclude-newer = "14 days"
 [tool.ruff]
 # Rules come from `ruff-base.toml`. What a project may set here is in `docs/architecture/ruff-rules.md`.
 extend = "ruff-base.toml"
+src = ["src", "tests"]
 
 [tool.pyrefly]
 preset = "strict"
+project-includes = ["src", "tests"]
+# The tests import the modules that they share by name, as pytest lets them.
+search-path = ["src", "tests"]
+# The lowest version of requires-python (docs/architecture/dev-environment.md, "Python versions").
+python-version = "3.11"
+
+[tool.pytest]
+testpaths = ["tests"]
+# Spread the tests over pytest-xdist processes (docs/architecture/dev-environment.md#the-test-services); `-n 0` turns
+# it off, such as to debug.
+addopts = ["-n", "auto"]
+filterwarnings = ["error"]
+markers = [
+    # The test groups, by importance.
+    "main_case: normal use, security, or an edge case whose failure does real harm",
+    "side_case: can happen in normal use, but a failure does little harm",
+    "rare_case: happens only when someone breaks the setup on purpose",
+]
+
+# Read when coverage is on: compose.yaml turns it on for a run of the full suite.
+[tool.coverage.run]
+source = ["src"]
+data_file = ".coverage-reports/.coverage"
+# Paths relative to the repo root, so that `diff-cover` matches them from any checkout.
+relative_files = true
+
+[tool.coverage.xml]
+output = ".coverage-reports/coverage.xml"
+
+[tool.coverage.report]
+# Lists files that no test imports at 0% also in folders without `__init__.py`. Otherwise the report leaves them out.
+include_namespace_packages = true

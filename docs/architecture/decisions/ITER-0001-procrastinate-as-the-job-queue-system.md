@@ -1,8 +1,8 @@
 ---
 title: "ITER-0001: Procrastinate as the job queue system"
-summary: The package runs its jobs on Procrastinate, a job queue in the project's own PostgreSQL database.
+summary: The package runs its jobs on Procrastinate, a job queue in the host app's own PostgreSQL database.
 layer: architecture
-status: specified
+status: implemented
 date: 2026-12-29
 components: [jobs, storage]
 tags: [adr, background-jobs, postgresql, python]
@@ -22,15 +22,15 @@ Under its own rules it needs a job queue system, which keeps the work that is re
 That system has to meet these needs:
 
 - **Async Python.**
-  A job calls the same async code as the rest of a project, without a second, synchronous copy of it.
-- **One transaction with the project's data.**
-  Queueing a piece of work commits together with the job's record and with the project's own changes, or not at all.
+  A job calls the same async code as the rest of a host app, without a second, synchronous copy of it.
+- **One transaction with the host app's data.**
+  Queueing a piece of work commits together with the job's record and with the host app's own changes, or not at all.
 - **No further service.**
-  A project that has a PostgreSQL database runs no store or broker beside it.
+  A host app that has a PostgreSQL database runs no store or broker beside it.
 - **Priorities and periodic jobs.**
   Work that a person waits for goes ahead of other work, and the package's own upkeep starts at set times.
 - **A maintained, stable project.**
-  The queue's tables lie in the project's database, so its interface and its schema must not change often.
+  The queue's tables lie in the host app's database, so its interface and its schema must not change often.
 
 ## Options considered
 
@@ -62,14 +62,15 @@ Ruled out early:
 
 ## Decision
 
-Option 1: Procrastinate on the project's PostgreSQL.
+Option 1: Procrastinate on the host app's PostgreSQL.
 
 - **It meets every need above.**
   Work is queued in the transaction that writes the job's record, and no service joins the database.
 - **It is the steadier of the two PostgreSQL queues.**
   The need for a stable project decides between it and PgQueuer.
 
-Only the package imports Procrastinate, and a project reaches it through the package alone.
+A host app reaches the package's jobs through the package alone.
+It may also [use Procrastinate directly](../setup.md#using-procrastinate-directly) for jobs of its own.
 The package has no layer for another job queue system.
 How jobs are built on the queue is in [Background jobs](../jobs/index.md).
 
@@ -94,6 +95,6 @@ How jobs are built on the queue is in [Background jobs](../jobs/index.md).
 - **A worker needs direct PostgreSQL connections.**
   Procrastinate wakes its workers through PostgreSQL's LISTEN/NOTIFY, which needs a session that stays open.
   Behind a connection pooler, either the worker connects around it, or LISTEN/NOTIFY is turned off and the worker polls.
-- **The queue loads the project's database.**
-  Queue traffic and the package's bookkeeping run on the server that holds the project's data.
+- **The queue loads the host app's database.**
+  Queue traffic and the package's bookkeeping run on the server that holds the host app's data.
 - **Procrastinate's schema is applied apart from the package's** ([migrations](../migrations.md)).

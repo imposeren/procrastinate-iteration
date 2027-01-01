@@ -2,11 +2,13 @@
 title: The job record
 summary: "The job scheduler's one record per submitted job: what it holds and its statuses."
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs, storage]
 tags: [background-jobs]
+code:
+  - procrastinate_iteration.submitted_jobs
 related:
   - behavior/jobs.md
   - architecture/jobs/observability.md
@@ -27,19 +29,25 @@ A submitted job with fan-out children stays `running` while only its children wa
 
 ## Context and scope
 
-The job record is the job scheduler's own row in the project's database, next to the waiting list, the permits and the locks ([fairness.md](fairness.md), [locks.md](locks.md)).
+The job record is the job scheduler's own row in the [host app](../glossary.md)'s database, next to the waiting list, the permits and the locks ([fairness.md](fairness.md), [locks.md](locks.md)).
 Procrastinate's tables hold the [Procrastinate jobs](index.md#terms) that are queued or running, and finished Procrastinate jobs until the [recovery task](recovery.md#the-recovery-task) deletes them.
 The job scheduler reads none of them as a submitted job's state.
 The first release deletes neither job records nor finished Procrastinate jobs, since the cleanup comes with the milestone `later`.
 The job history reads only job records, through the [job scheduler's interface](interfaces.md).
-The project's own records, such as what a person sees of a submitted job's end, are not part of it.
+The host app's own records, such as what a person sees of a submitted job's end, are not part of it.
 
 ## Requirements fulfilled
 
-- [Job history](../../behavior/jobs.md#job-history): [Further fields](#further-fields), [Statuses](#statuses) and [How long a job record is kept](#how-long-a-job-record-is-kept).
 - [How it ends](../../behavior/jobs.md#how-it-ends): [Statuses](#statuses).
-- [Cancelling](../../behavior/jobs.md#cancelling): [Further fields](#further-fields) and [Statuses](#statuses).
 - [Waiting too long](../../behavior/jobs.md#waiting-too-long): [What it holds](#what-it-holds) and [Further fields](#further-fields).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [Job history](../../behavior/jobs.md#job-history): [Further fields](#further-fields), [Statuses](#statuses) and [How long a job record is kept](#how-long-a-job-record-is-kept).
+- [Cancelling](../../behavior/jobs.md#cancelling): [Further fields](#further-fields) and [Statuses](#statuses).
 
 ## Building blocks
 
@@ -57,12 +65,14 @@ The job record holds:
 - Its [saved state](loop.md#the-saved-state).
 - Its [progress summary](observability.md#progress), watched or not.
 - The counters that the [limits](retries-and-limits.md#limits-on-a-submitted-job) read, its running time among them, and the [last error](observability.md#the-end-cause) the submitted job met.
+- Its last [fencing token](locks.md#holder-and-fencing-token), which each dispatch and each rescue raises.
 - The number of its calls to external services, for the [log line of its end](observability.md#logs).
 - The time it was submitted, which the [waiting time limit of latency-sensitive jobs](fairness.md#latency-sensitive-work-that-waits-too-long) counts from.
 - Its target, which the [overlap rule](locks.md#a-second-submitted-job-on-the-same-target) looks for when another submitted job is submitted.
 
 #### Further fields
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The job record also holds:
@@ -74,7 +84,7 @@ The job record also holds:
 - While a job iteration that is not idempotent runs, the [marker](loop.md#job-iterations-that-are-not-idempotent) that names it.
 - Among its counters, the count of its [start-overs](workflows.md#starting-over), and the running time of its own stages and of its fan-out children.
 - The time of its last progress, which the [limit on waiting](retries-and-limits.md#the-limit-on-waiting) counts from, and the mark that a long wait was logged.
-- A cancel request, set when a person cancels the submitted job, a newer submitted job supersedes it or the project [cancels all of the tenant's submitted jobs](stopping-and-cancellation.md#cancelling-all-of-a-tenants-submitted-jobs), with which of these it was.
+- A cancel request, set when a person cancels the submitted job, a newer submitted job supersedes it or the host app [cancels all of the tenant's submitted jobs](stopping-and-cancellation.md#cancelling-all-of-a-tenants-submitted-jobs), with which of these it was.
 - Its input identity, which an [overlap rule](locks.md#a-second-submitted-job-on-the-same-target) may compare when a second submitted job on the same target is submitted.
 - For a submitted job that comes from a tick, the name of its periodic task and the period it was submitted for ([periodic-tasks.md](periodic-tasks.md#deduplication)).
 - For a workflow, the [state of its stages and fan-outs](workflows.md).
@@ -90,16 +100,18 @@ The first release has neither `cancelled` nor `refused`, and a move whose linked
 | `running` | A worker runs the submitted job's job iterations. | To `pending`, as [the moves of a running submitted job](#the-moves-of-a-running-submitted-job) say. To `succeeded`, `failed` or `cancelled` when the submitted job ends. |
 | `succeeded` | Terminal: the submitted job is done. | None. |
 | `failed` | Terminal: the submitted job ended without finishing, and the record says why. | None. |
-| `cancelled` | Terminal: a person cancelled the submitted job, a newer submitted job superseded it, or the project cancelled the tenant's submitted jobs. | None. |
-| `refused` | Terminal: the [project's own submit](submit.md#the-call) was refused ([submit.md](submit.md#further-answers)). The record says why. | None: the record is created with this status. |
+| `cancelled` | Terminal: a person cancelled the submitted job, a newer submitted job superseded it, or the host app cancelled the tenant's submitted jobs. | None. |
+| `refused` | Terminal: the [host app's own submit](submit.md#the-call) was refused ([submit.md](submit.md#further-answers)). The record says why. | None: the record is created with this status. |
 
 #### The moves of a pending submitted job
 
 A pending submitted job moves to one of these statuses:
 
 - `running` is set when a worker slot begins one of its Procrastinate jobs.
-- `cancelled` is set when a person cancels it, a newer submitted job supersedes it or the project cancels all of the tenant's submitted jobs.
+  When the [publishing hook](observability.md#progress) raises an error as the worker slot begins the Procrastinate job, the status `running` is undone, and the submitted job stays `pending` for its next try or becomes `failed` at a [limit](retries-and-limits.md#limits-on-a-submitted-job).
+- `cancelled` is set when a person cancels it, a newer submitted job supersedes it or the host app cancels all of the tenant's submitted jobs.
 - `failed` is set when the [limit on waiting](retries-and-limits.md#the-limit-on-waiting), the [waiting time limit of latency-sensitive jobs](fairness.md#latency-sensitive-work-that-waits-too-long) or the limit on rescues ends it, or when its job definition is retired ([releases.md](releases.md#earlier-names-and-retired-job-definitions)).
+  It is also set when a worker slot begins one of its Procrastinate jobs and finds a [saved state's version](releases.md#the-saved-states-version) that it cannot read, or the [running time limit](retries-and-limits.md#the-running-time-limit) already reached.
 
 #### The moves of a running submitted job
 
@@ -112,6 +124,7 @@ A running submitted job that has not ended moves to `pending`:
 
 ### How long a job record is kept
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 Each job definition sets how long a job record of its submitted jobs is kept after each kind of ending ([interfaces.md](interfaces.md#what-a-job-definition-supplies)):
@@ -133,6 +146,7 @@ The [recovery task](recovery.md#the-recovery-task) deletes the records whose kee
 
 ### A submitted job with fan-out children
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A submitted job with [fan-out children](workflows.md#fan-out-and-join) is `running` from the first child's start until the join, also while all its children wait or have yielded.

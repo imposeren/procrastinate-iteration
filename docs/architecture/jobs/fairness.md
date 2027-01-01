@@ -2,7 +2,7 @@
 title: Turns between tenants
 summary: How the job scheduler shares the worker fairly between tenants and decides whose waiting work goes next.
 layer: architecture
-status: specified
+status: [implemented, specified]
 milestone: first-release
 priority: must
 components: [jobs, storage]
@@ -31,7 +31,7 @@ The pattern is a queue per tenant with a concurrency limit per tenant, with the 
 ## Context and scope
 
 The job scheduler owns the waiting list, the permits, the limits and the dispatcher.
-On every queue but `system` Procrastinate holds only Procrastinate jobs that have a permit, so those queues stay short, and their `priority` values order them ([queues-and-priorities.md](queues-and-priorities.md)).
+On every queue but the system queue Procrastinate holds only Procrastinate jobs that have a permit, so those queues stay short, and their `priority` values order them ([queues-and-priorities.md](queues-and-priorities.md)).
 Other parts are in their own docs:
 
 - The locks that the dispatcher gives to an entry that waits for them are in [locks.md](locks.md).
@@ -42,10 +42,16 @@ Other parts are in their own docs:
 
 - [What a waiting job waits for](../../behavior/jobs.md#what-a-waiting-job-waits-for): [The pending reason](#the-pending-reason).
 - [Pacing](../../behavior/jobs.md#pacing): [Permits](#permits) and [The dispatcher](#the-dispatcher).
-- [Turns](../../behavior/jobs.md#turns): [The running-jobs limits](#the-running-jobs-limits) and [The order of turns](#the-order-of-turns).
-- [A limit on waiting jobs](../../behavior/jobs.md#a-limit-on-waiting-jobs): [The submitted-jobs limit](#the-submitted-jobs-limit).
 - [An external service with problems](../../behavior/jobs.md#an-external-service-with-problems): [The dispatcher](#the-dispatcher) and [Latency-sensitive work that waits too long](#latency-sensitive-work-that-waits-too-long).
 - [Waiting too long](../../behavior/jobs.md#waiting-too-long): [Latency-sensitive work that waits too long](#latency-sensitive-work-that-waits-too-long).
+
+### Further requirements
+
+> **Not built yet.**
+> **Milestone:** `later`
+
+- [Turns](../../behavior/jobs.md#turns): [The running-jobs limits](#the-running-jobs-limits) and [The order of turns](#the-order-of-turns).
+- [A limit on waiting jobs](../../behavior/jobs.md#a-limit-on-waiting-jobs): [The submitted-jobs limit](#the-submitted-jobs-limit).
 
 ## Building blocks
 
@@ -58,7 +64,7 @@ Everything that is to become a Procrastinate job waits on the waiting list of it
 - Each child of a fan-out, and the next stage of a workflow ([workflows.md](workflows.md)).
 - The first stage of a submitted job that [starts over](workflows.md#starting-over).
 
-A [periodic task](periodic-tasks.md) belongs to no tenant and does not use the waiting list: Procrastinate's periodic tasks defer its ticks to the `system` queue.
+A [periodic task](periodic-tasks.md) belongs to no tenant and does not use the waiting list: Procrastinate's periodic tasks defer its ticks to the system queue.
 The submitted jobs that a tick submits wait on the waiting list of their tenant like any accepted submitted job.
 
 An entry names its submitted job and says whether it is a batch job or a latency-sensitive job.
@@ -89,9 +95,9 @@ Batch permits, their pools and every count of permits come with the milestone `l
   The Procrastinate jobs of batch jobs on one pool's queues together hold at most as many permits as there are worker slots that serve those queues.
   The exception is a permit given at once to a submitted job that holds a write lock ([The dispatcher](#the-dispatcher)), which may go over that number until it is released.
   The pools and each pool's total are settings, which match the worker slots that the worker services give those queues ([queues-and-priorities.md](queues-and-priorities.md#workers-and-queues)).
-  By default every served queue but `system` is in one pool, which fits a setup with one worker.
-  Each served queue but `system` belongs to exactly one pool, which the [startup check](queues-and-priorities.md#queues-and-priority-values) checks.
-  A queue that a job definition names therefore counts in the pool of the worker slots that serve it: beside `batch` on a shared worker, or in a pool of its own on a worker of its own.
+  By default every served queue but the system queue is in one pool, which fits a setup with one worker.
+  Each served queue but the system queue belongs to exactly one pool, which the [startup check](queues-and-priorities.md#queues-and-priority-values) checks.
+  A queue that a job definition names therefore counts in the pool of the worker slots that serve it: beside the batch queue on a shared worker, or in a pool of its own on a worker of its own.
   On a worker that serves other queues too, a Procrastinate job of a latency-sensitive job, or a system Procrastinate job, uses one of these slots while it runs.
   The dispatcher counts a pool's worker slots in use as the Procrastinate jobs with Procrastinate's status `doing` in the pool's queues, of every kind: those of batch and latency-sensitive jobs, and system Procrastinate jobs, ticks and wake-ups included.
   The pool's free batch permits are its total minus its held batch permits and minus those of its `doing` Procrastinate jobs that belong to no batch job.
@@ -114,6 +120,7 @@ Batch permits, their pools and every count of permits come with the milestone `l
 
 ### The running-jobs limits
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 A running-jobs limit bounds how much of one tenant's work is dispatched at the same time, which is the work that runs or stands in Procrastinate's queue.
@@ -153,6 +160,7 @@ It counts permits, and it does not limit how much of the tenant's work may be pe
 
 ### The submitted-jobs limit
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 The **submitted-jobs limit** is the number of pending submitted jobs that one tenant may have.
@@ -167,7 +175,7 @@ It is admission control: the [submit](submit.md#the-checks) checks it, and nothi
   A submitted job whose fan-out children wait stays `running` ([job-record.md](job-record.md)), so it does not count again.
 - **At the limit, a submit is refused.**
   The answer gives the reason that [A limit on waiting jobs](../../behavior/jobs.md#a-limit-on-waiting-jobs) names.
-  The [project's own submit](submit.md#the-call) then leaves a job record with the status `refused` ([submit.md](submit.md#further-answers)).
+  The [host app's own submit](submit.md#the-call) then leaves a job record with the status `refused` ([submit.md](submit.md#further-answers)).
 - **A declined or superseding second submitted job on the same target adds nothing.**
   A declined submit makes no submitted job, and a superseding submitted job takes the place of the pending submitted job it supersedes ([locks.md](locks.md#a-second-submitted-job-on-the-same-target)).
   A second submitted job that the overlap rule allows beside the earlier one, or after it, counts like any new submitted job.
@@ -175,6 +183,7 @@ It is admission control: the [submit](submit.md#the-checks) checks it, and nothi
 
 ### The order of turns
 
+> **Not built yet.**
 > **Milestone:** `later`
 
 When a batch permit of a pool is free and several tenants have an entry for that pool that may run, the next permit goes to the tenant with the lowest turn value.
@@ -215,6 +224,9 @@ The dispatcher runs each time one of these happens:
 - A Procrastinate job in a batch pool's queues ends, and the dispatcher runs after that Procrastinate job's commit.
   This includes a tick or a wake-up, which releases no permit.
 
+A run after a submit or a yield begins with no further entry once it has taken 5 seconds, a fixed value, so it keeps no caller and no worker slot for long.
+The [recovery task](recovery.md#the-recovery-task) makes up for the entries that are left.
+
 An entry may run when all of these hold:
 
 - Its time has come.
@@ -223,7 +235,7 @@ An entry may run when all of these hold:
 - When its next job iteration calls an external service, the usage guard's `check` call says "go" for that job iteration's usage items.
 - For a child of a fan-out with a throttle, fewer of the fan-out's children hold a permit than the throttle allows.
 
-The dispatcher makes the `check` call with the usage items that the job definition gives from the submitted job's saved state.
+The dispatcher makes the `check` call with the usage items that the job definition gives from the submitted job's saved state and its input.
 On a "not now" it sets the entry's time to the retry time of the answer, so it does not ask again before then.
 An entry whose next job iteration calls no external service is not checked.
 Neither is one whose saved state cannot be read or gives no usage items because of an error: it is dispatched, and the loop meets the same problem and [ends or retries](releases.md#the-saved-states-version) the submitted job.
@@ -234,6 +246,7 @@ The `check` call runs [outside any transaction of the dispatcher](../setup.md#th
 2. It makes the `check` call.
 3. It claims the entry in a transaction, and looks again there whether the entry is still due.
    An entry that is no longer due is left as it is.
+   So is one whose job record another transaction has locked: its holder works on it, and the next run of the recovery task makes up for a holder that died.
    Otherwise the transaction gives the entry its permit after a "go", or writes the entry's new time after a "not now".
 
 A **wake-up** runs the dispatcher when an entry's time comes.
@@ -247,8 +260,8 @@ It is a Procrastinate job that belongs to no submitted job: it has no job record
   Nothing is deferred while the tenant has a pending wake-up that is due at or before the new time.
   A wake-up that runs and leaves entries of its tenant with a later time defers the next wake-up for the earliest of them.
   The job scheduler keeps each tenant's pending wake-up, with its time, among its own rows.
-- **On the `system` queue.**
-  A wake-up is a system Procrastinate job on the `system` queue, which waits for a worker slot as [queues-and-priorities.md](queues-and-priorities.md#queues-and-priority-values) says, and for which no running submitted job yields ([batch jobs and latency-sensitive jobs](queues-and-priorities.md#batch-jobs-and-latency-sensitive-jobs)).
+- **On the system queue.**
+  A wake-up is a system Procrastinate job on the system queue, which waits for a worker slot as [queues-and-priorities.md](queues-and-priorities.md#queues-and-priority-values) says, and for which no running submitted job yields ([batch jobs and latency-sensitive jobs](queues-and-priorities.md#batch-jobs-and-latency-sensitive-jobs)).
 
 Each run of the dispatcher works in this order:
 
@@ -266,6 +279,8 @@ The dispatcher keeps these guarantees:
 
 - **A release is followed by a dispatch.**
   A permit or a lock that is released is given to an entry that may run without waiting for the sweep.
+- **A dispatch does not wait for long.**
+  A statement of the dispatcher that waits for a lock of the database longer than the longest lock wait, a [setting](../setup.md#settings-and-limits), fails, and its dispatch with it.
 - **A failed dispatch undoes nothing else.**
   A dispatch that fails never undoes the release, the yield or the state save that came before it, and the run goes on with the next entry.
   The released permit or lock stays free.
@@ -315,7 +330,7 @@ A running submitted job whose fan-out children wait has no pending reason ([job-
 
 A yield writes the reason with the entry, and the dispatcher writes it when it passes an entry over for a new reason.
 Logs carry the pending reason, and later operator tools can show it.
-It is there for the project and its operator ([What a waiting job waits for](../../behavior/jobs.md#what-a-waiting-job-waits-for)).
+It is there for the [host app](../glossary.md) and its operator ([What a waiting job waits for](../../behavior/jobs.md#what-a-waiting-job-waits-for)).
 
 ### Latency-sensitive work that waits too long
 
@@ -327,13 +342,18 @@ It is separate from the [limit on waiting](retries-and-limits.md#the-limit-on-wa
 
 ## Settings and limits
 
-The first release has the waiting time limit only, and the other settings come with the sections that read them.
+- **The waiting time limit** of latency-sensitive jobs: read by [Latency-sensitive work that waits too long](#latency-sensitive-work-that-waits-too-long).
+- **The longest lock wait**: read by [The dispatcher](#the-dispatcher).
+
+### Further settings
+
+> **Not built yet.**
+> **Milestone:** `later`
 
 - **The batch pools and each pool's total of batch permits**: read by [Permits](#permits), and checked by the [startup check](queues-and-priorities.md#queues-and-priority-values).
 - **The running-jobs limit, and the running-jobs limit for latency-sensitive work**: read by [The running-jobs limits](#the-running-jobs-limits) and [The dispatcher](#the-dispatcher).
 - **The submitted-jobs limits for batch and for latency-sensitive jobs**: read by [The submitted-jobs limit](#the-submitted-jobs-limit).
 - **The half-life and the age weight**: read by [The order of turns](#the-order-of-turns).
-- **The waiting time limit** of latency-sensitive jobs: read by [Latency-sensitive work that waits too long](#latency-sensitive-work-that-waits-too-long).
 
 The job scheduler reads a tenant's limits in one place, by tenant, so a value per tenant can take the place of a setting without a change to these rules.
 

@@ -1,0 +1,4 @@
+# The review rules that this repo turns on, on top of the user's own.
+[code]
+# Tests grouped by importance: the markers are registered in pyproject.toml.
+extend-select = ["common/tests/groups", "common/style/tests#group-sections"]

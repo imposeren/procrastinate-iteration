@@ -1,5 +1,63 @@
 # Development environment entry point. See `docs/architecture/dev-environment.md`.
+x-tests: &tests
+  # Docker Compose does not rebuild an existing image, so a changed uv.lock would go unnoticed.
+  pull_policy: build
+  profiles: [tests]
+  user: "${UID:-1000}:${GID:-1000}"
+  working_dir: /repo
+  init: true
+  command: ["pytest"]
+  volumes:
+    - .:/repo
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
+  # Images are named after the project, so each checkout has its own and removing a worktree's leaves the others.
+  tests-py311:
+    <<: *tests
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: "3.11"
+    image: ${COMPOSE_PROJECT_NAME}-tests:py311
+    environment:
+      TEST_DATABASE_URL: postgresql://tests:tests@postgres:5432/tests_py311
+
+  tests-py314:
+    <<: *tests
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: "3.14"
+    image: ${COMPOSE_PROJECT_NAME}-tests:py314
+    # The full suite, with its coverage. `pytest <path>` in place of this command measures nothing.
+    command: ["pytest", "--cov", "--cov-report=xml"]
+    environment:
+      TEST_DATABASE_URL: postgresql://tests:tests@postgres:5432/tests_py314
+
+  postgres:
+    image: postgres:18
+    profiles: [tests]
+    # Enough for both test services at once, each with one test process per CPU core. The default is 100.
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: tests
+      POSTGRES_PASSWORD: tests
+    volumes:
+      - ./docker/postgres/create-test-databases.sql:/docker-entrypoint-initdb.d/create-test-databases.sql:ro
+    # The data is in memory, so each start sets the server up anew, with the databases of the file above.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # Over TCP, as the tests connect. While the image sets up the data directory, it runs a
+      # temporary server that answers only on the Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tests"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   docs:
     build:
       # Keep the tag equal to the `docspecsite` `rev` in `.pre-commit-config.yaml`.
